@@ -1,0 +1,2249 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>폐관 후의 미술관 수장고 3D 탐험 · After-Hours Vault</title>
+<meta name="claude:search" content="폐관 후 미술관 수장고 앞 설비 구역에서 어둠 속 깜빡이는 빨강·노랑·파랑 밸브를 손전등으로 찾아 돌려 문을 열고, 오감으로 분류된 의자들을 3D로 탐험하는 체험. 퐁피두 센터풍 배관 공간, 3원색 손전등, 확대하면 점묘로 바뀌는 화면이 있습니다.">
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Serif+KR:wght@500;700&family=Noto+Sans+KR:wght@400;600;700&family=Cormorant+Garamond:ital,wght@0,500;0,700;1,400&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --cmy-y: #FFE600;
+    --cmy-c: #00E5FF;
+    --cmy-m: #FF008C;
+    --cmy-v: #8A2BE2;
+    --cmy-o: #FF4D00;
+    --cmy-g: #00E676;
+    --bg-dark: #070910;
+    --panel-bg: rgba(10, 13, 22, 0.84);
+    --border-dim: rgba(255, 255, 255, 0.14);
+  }
+  * { box-sizing: border-box; user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg-dark);
+    font-family: 'Noto Sans KR', sans-serif; color: #f4f1ea;
+  }
+  #canvas-container {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 1;
+    cursor: crosshair;
+  }
+  #canvas-container canvas {
+    display: block; width: 100% !important; height: 100% !important;
+  }
+  /* 2D 손전등 빔 비네팅 & CMY 색수차 글로우 오버레이 */
+  #flashlight-overlay {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2;
+    background: radial-gradient(circle var(--fr, 280px) at var(--mx, 50%) var(--my, 50%), transparent 0, transparent 28%, rgba(3,2,4,.86) 100%);
+  }
+  .flc {
+    position: fixed; inset: 0; pointer-events: none; z-index: 2; mix-blend-mode: screen;
+    background: radial-gradient(circle calc(var(--fr, 280px) * .95) at var(--cx, 50%) var(--cy, 50%), var(--c), transparent 100%);
+  }
+  /* 커서 근접 시 드러나는 플로팅 라벨 */
+  .proximity-tag {
+    position: fixed; pointer-events: none; z-index: 15;
+    transform: translate(-50%, -115%);
+    background: rgba(9, 12, 20, 0.88);
+    border: 1px solid rgba(255, 230, 0, 0.55);
+    box-shadow: 0 0 24px rgba(0, 229, 255, 0.25), inset 0 0 12px rgba(255, 0, 140, 0.18);
+    backdrop-filter: blur(8px);
+    padding: 10px 14px; border-radius: 10px;
+    max-width: 260px; opacity: 0;
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .proximity-tag.visible {
+    opacity: 1;
+    transform: translate(-50%, -125%);
+  }
+  .font-serif-kr { font-family: 'Noto Serif KR', serif; }
+  .font-display { font-family: 'Cormorant Garamond', serif; }
+  .font-mono-code { font-family: 'JetBrains Mono', monospace; }
+
+  /* 커스텀 스크롤바 */
+  ::-webkit-scrollbar { width: 5px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 99px; }
+</style>
+<style>
+:root{--bg:#0b0a09;--fg:#efe6d8;--dim:#8a8073;--glow:#ffb86b;color-scheme:dark}
+#gate{position:fixed;inset:0;z-index:60;background:#0b0a09;color:var(--fg);font-family:"Noto Serif KR","Nanum Myeongjo",Georgia,serif;overflow:hidden;touch-action:none;transition:opacity 1.2s}
+#base,#vc,#gl,#fx,#dark,.L,#grain,#wo{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#gl,.L{mix-blend-mode:screen}
+#grain{opacity:.11;mix-blend-mode:overlay}
+#wo{background:#fff;opacity:0;transition:opacity 1.2s;z-index:30}
+.hv{position:absolute;transform:translate(-50%,-50%);border-radius:50%;cursor:pointer;touch-action:none;z-index:3}
+#nb{position:fixed;left:50%;transform:translateX(-50%);top:calc(14px + env(safe-area-inset-top,0px));z-index:8;display:flex;gap:18px;font-size:24px;transition:opacity 1s;opacity:0}
+#nb i{font-style:normal;transition:text-shadow .6s}
+#msg{position:fixed;left:0;right:0;bottom:calc(8% + env(safe-area-inset-bottom,0px));z-index:8;text-align:center;font-size:clamp(16px,4.4vw,24px);line-height:1.7;letter-spacing:.04em;padding:0 24px;transition:opacity .5s;pointer-events:none;text-shadow:0 1px 8px #000}
+#msg small{display:block;font-size:.62em;color:var(--dim);margin-top:.5em;letter-spacing:.1em}
+.btn{background:none;border:0;border-bottom:1px solid currentColor;color:var(--fg);font:inherit;font-size:15px;letter-spacing:.3em;padding:6px 2px;cursor:pointer}
+#intro{position:absolute;inset:0;z-index:20;background:#0b0a09;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:18px;padding:24px;transition:opacity 1.2s}
+#intro h1{font-weight:400;font-size:clamp(22px,6vw,34px);letter-spacing:.35em;margin:0}
+#intro p{margin:0;color:var(--dim);font-size:14px;line-height:1.9;letter-spacing:.08em}
+</style>
+
+<style id="responsive-refinement">
+  :root { --ui-safe-bottom: max(12px, env(safe-area-inset-bottom)); }
+  #canvas-container { touch-action: none; }
+  #view-controls {
+    position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 19; display: flex; align-items: center; gap: 6px;
+    padding: 7px 9px; border: 1px solid rgba(255,255,255,.18);
+    border-radius: 15px; background: rgba(7,10,18,.82); backdrop-filter: blur(14px);
+    box-shadow: 0 10px 35px rgba(0,0,0,.32); pointer-events: auto;
+  }
+  #view-controls .view-label { color: rgba(255,255,255,.48); font: 10px 'JetBrains Mono',monospace; padding: 0 5px; white-space: nowrap; }
+  .view-btn {
+    border: 1px solid rgba(255,255,255,.12); color: rgba(255,255,255,.82);
+    background: rgba(255,255,255,.055); border-radius: 9px; padding: 8px 11px;
+    font-size: 11px; line-height: 1; white-space: nowrap; cursor: pointer;
+    transition: background .18s,border-color .18s,color .18s;
+  }
+  .view-btn:hover,.view-btn.active { color: #FFE600; border-color: rgba(255,230,0,.55); background: rgba(255,230,0,.12); }
+  #beam-description { flex-basis: 100%; color: rgba(255,255,255,.62); font-size: 10px; line-height: 1.45; padding: 0 3px 1px; }
+  #mobile-controls-toggle,#mobile-map-toggle { display: none; }
+  #zoom-controls { position: fixed; right: 16px; top: 40%; z-index: 25; display: flex; flex-direction: column; gap: 8px; }
+  #zoom-controls button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid rgba(255,255,255,.25); background: rgba(11,15,28,.86); color: white; font-size: 20px; }
+  #detail-panel { overscroll-behavior: contain; }
+  #detail-panel #dp-body { line-height: 1.75; }
+  #detail-panel #dp-parts > div { min-width: 0; }
+  #gate .hv { border-radius: 50%; transform: translate(-50%,-50%); touch-action: none; }
+  #gate canvas { display:block; }
+  @media (max-width: 760px), (max-aspect-ratio: 3/4) {
+    #msg { top:calc(70px + env(safe-area-inset-top,0px)); bottom:auto; font-size:clamp(13px,3.6vw,16px); padding:0 18px; }
+  }
+  @media (max-width: 760px) {
+    header { padding: 8px !important; gap: 7px !important; align-items: flex-start !important; }
+    header > div:first-child { width: 100%; padding: 9px 11px !important; display:flex; align-items:center; justify-content:space-between; gap:8px; }
+    header > div:first-child > div { min-width:0; }
+    header h1 { font-size: 13px !important; white-space: nowrap; }
+    header .font-display, header p { display:none !important; }
+    #mobile-controls-toggle { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; border:1px solid rgba(255,230,0,.4); color:#FFE600; border-radius:9px; padding:7px 9px; font-size:10px; background:rgba(255,230,0,.08); }
+    #header-actions { display:none; width:100%; padding:8px; border:1px solid rgba(255,255,255,.16); border-radius:13px; background:rgba(7,10,18,.94); backdrop-filter:blur(14px); }
+    #header-actions.is-open { display:flex; flex-direction:column; align-items:stretch; gap:7px; }
+    body.mobile-controls-open #vault-map { top:178px !important; }
+    #header-actions button { width:100%; text-align:left; padding:9px 10px !important; font-size:11px !important; }
+    #beam-description { font-size:10px; }
+    aside { top:64px !important; left:8px !important; width:auto !important; max-width:min(58vw,210px); padding:7px !important; border-radius:11px !important; }
+    #mobile-map-toggle { display:block; border:0; background:transparent; color:#FFE600; font-size:10px; font-weight:700; letter-spacing:.04em; padding:3px 5px; white-space:nowrap; }
+    #map-content { display:none; margin-top:7px; }
+    aside.map-open #map-content { display:block; }
+    aside.map-open { width:min(58vw,210px) !important; max-height:42vh !important; max-height:42dvh !important; overflow-y:auto !important; }
+    #map-content .aspect-square { max-height: min(42vw,150px); }
+    #map-content .tp-btn { font-size:9px; padding:6px 5px; }
+    #zoom-controls { right:8px; top:auto; bottom:calc(86px + env(safe-area-inset-bottom,0px)); gap:6px; }
+    #zoom-controls button { width:36px; height:36px; border-radius:10px; font-size:17px; }
+    #view-controls { bottom:var(--ui-safe-bottom); width:max-content; max-width:calc(100vw - 92px); gap:4px; padding:6px; left:50%; }
+    #interaction-hint { display:none !important; }
+    #view-controls .view-label { display:none; }
+    .view-btn { padding:9px 8px; font-size:10px; }
+    #detail-panel { left:0 !important; right:0 !important; bottom:0 !important; width:100% !important; max-height:57vh !important; max-height:57dvh !important; border-radius:18px 18px 0 0 !important; padding:13px !important; padding-bottom:calc(13px + env(safe-area-inset-bottom,0px)) !important; }
+    #detail-panel #dp-year { font-size:19px !important; }
+    #detail-panel #dp-name { font-size:16px !important; }
+    #detail-panel #dp-en { display:none; }
+    #detail-panel #dp-parts { grid-template-columns:1fr !important; }
+    #detail-panel #dp-parts > div { padding:8px !important; }
+    #detail-panel #dp-parts > div div:last-child { font-size:10px !important; }
+    #detail-panel #dp-tags { max-width:100%; }
+    #detail-panel .border-t { align-items:flex-start; }
+    #detail-panel .border-t > div:last-child { width:100%; justify-content:space-between; }
+    #detail-panel .border-t button { flex:1; font-size:10px !important; padding:8px 6px !important; }
+    .proximity-tag { max-width:190px; padding:8px 10px; }
+  }
+  @media (max-width: 390px) {
+    header h1 { font-size:12px !important; }
+    #view-controls { max-width:calc(100vw - 80px); }
+    .view-btn { padding:8px 6px; font-size:9px; }
+    #detail-panel #dp-badge { max-width:125px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  }
+  @media (min-width: 761px) and (max-height: 700px) {
+    aside { width:190px; padding:10px; }
+    aside .aspect-square { max-height:190px; }
+    #view-controls { bottom:10px; }
+    #detail-panel { max-height:42vh; }
+  }
+</style>
+
+</head>
+<body>
+<div id="gate">
+<canvas id="base"></canvas><canvas id="vc"></canvas><div id="dark"></div><canvas id="gl"></canvas>
+<div class="L" id="L0"></div><div class="L" id="L1"></div><div class="L" id="L2"></div>
+<canvas id="fx"></canvas><div id="grain"></div><div id="wo"></div>
+<div id="nb"><i id="n0" style="color:#e0201c">○</i><i id="n1" style="color:#f5d000">○</i><i id="n2" style="color:#3a6cff">○</i></div>
+<div id="msg"></div>
+<div id="intro">
+  <h1>CCHAIR 수장고</h1>
+  <p>폐관 22:00 · 설비 구역<br>수장고 문은 세 개의 밸브가 모두 열려야 풀립니다.<br>어둠 속에서 깜빡이는 빨강·노랑·파랑 불빛을 따라가세요.<br>소리를 켜고 들어가 주세요.</p>
+  <button class="btn" id="enter" type="button">들어가기</button>
+</div>
+</div>
+
+<div id="canvas-container"></div>
+<div id="flashlight-overlay"></div>
+<div class="flc" id="fl0" style="--c:rgba(224,32,28,.5)"></div><div class="flc" id="fl1" style="--c:rgba(245,208,0,.5)"></div><div class="flc" id="fl2" style="--c:rgba(31,79,224,.55)"></div>
+<div id="zoom-controls"><button id="zin" type="button" aria-label="확대">＋</button><button id="zout" type="button" aria-label="축소">－</button></div>
+<nav id="view-controls" aria-label="카메라 시점 선택">
+  <span class="view-label">VIEW / 시점</span>
+  <button class="view-btn active" type="button" data-view="overview">전체</button>
+  <button class="view-btn" type="button" data-view="front">정면</button>
+  <button class="view-btn" type="button" data-view="side">측면</button>
+  <button class="view-btn" type="button" data-view="top">위</button>
+  <button class="view-btn" type="button" data-view="reset">초기</button>
+</nav>
+<canvas id="seurat" style="position:fixed;inset:0;width:100%;height:100%;z-index:3;pointer-events:none"></canvas>
+<div id="interaction-hint" class="fixed left-5 bottom-5 z-[18] hidden lg:block pointer-events-none text-[10px] tracking-wide text-white/55 bg-black/25 border border-white/10 rounded-lg px-3 py-2 backdrop-blur-sm">드래그: 회전 · 의자 클릭: 상세 보기 · 휠: 확대 · WASD: 이동</div>
+
+
+<!-- 손전등 근접 시 떠오르는 유물 태그 -->
+<div id="prox-tag" class="proximity-tag">
+  <div class="flex items-center justify-between gap-2 text-[11px] font-mono-code text-[#00E5FF]">
+    <span id="prox-year">BC 1330</span>
+    <span id="prox-zone" class="px-1.5 py-0.5 rounded bg-[#FF008C]/20 text-[#FF77C2]">구역</span>
+  </div>
+  <div id="prox-name" class="font-serif-kr font-bold text-sm text-[#FFE600] mt-0.5">사자 다리 왕좌</div>
+  <div id="prox-line" class="text-xs text-white/80 mt-1 leading-snug">앉는다는 것은 곧 다스린다는 뜻이었다.</div>
+  <div class="text-[10px] text-[#00E676] mt-1.5 font-mono-code">클릭하여 해부 도감 열기 →</div>
+</div>
+
+<!-- 상단 헤더 & 손전등/조명 컨트롤 -->
+<header class="fixed top-0 left-0 right-0 z-20 p-4 md:px-6 flex flex-wrap items-center justify-between gap-3 pointer-events-none">
+  <div class="pointer-events-auto bg-[#090c15]/80 backdrop-blur-md border border-white/15 px-4 py-2.5 rounded-xl shadow-lg">
+    <div class="flex items-center gap-2">
+      <div class="flex items-center gap-2 min-w-0">
+      <span class="w-2 h-2 rounded-full bg-[#FFE600] animate-pulse"></span>
+      <h1 class="font-serif-kr font-bold text-base md:text-lg tracking-tight text-white">폐관 후의 미술관 수장고</h1>
+      <span class="hidden sm:inline font-display italic text-sm text-[#00E5FF]">After-Hours Open Storage</span>
+      </div>
+      <button id="mobile-controls-toggle" type="button" aria-expanded="false">조명 · 설정 ＋</button>
+    </div>
+    <p class="text-[11px] text-white/60 mt-0.5">마우스 이동·터치 드래그: 시점/손전등 조준 · WASD: 이동 · 휠·핀치·＋－: 확대 · 의자 선택: 상세 해부</p>
+  </div>
+
+  <div id="header-actions" class="pointer-events-auto flex flex-wrap items-center gap-2">
+    <button id="btn-beam" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0b0f1c]/85 hover:bg-white/15 border border-[#FFE600]/50 text-[#FFE600] backdrop-blur-md transition shadow-md">
+      손전등 1/3 · CMY 프리즘
+    </button>
+    <button id="btn-roomlight" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0b0f1c]/85 hover:bg-white/15 border border-[#00E5FF]/40 text-[#00E5FF] backdrop-blur-md transition shadow-md">
+      수장고 조명: 야간 갤러리등
+    </button>
+    <button id="btn-sound" class="px-3.5 py-2 rounded-xl text-xs font-semibold bg-[#0b0f1c]/85 hover:bg-white/15 border border-white/20 text-white/85 backdrop-blur-md transition shadow-md">
+      효과음: 켜짐
+    </button>
+    <div id="beam-description">CMY 프리즘 · 세 가지 색광이 겹치며 의자 표면과 재질을 드러냅니다.</div>
+  </div>
+</header>
+
+<!-- 우측 상단 전술 수장고 평면도 미니맵 -->
+<aside id="vault-map" class="fixed top-28 left-4 md:left-6 z-20 w-44 md:w-56 bg-[#090c15]/85 backdrop-blur-md border border-white/15 rounded-2xl p-3.5 shadow-2xl">
+  <button id="mobile-map-toggle" type="button" aria-expanded="false">지도 · 발견 0 / 17 ＋</button>
+  <div id="map-content">
+  <div class="flex items-center justify-between mb-2">
+    <span class="text-xs font-bold tracking-wider text-white/90">수장고 평면도 · MAP</span>
+    <span id="discover-count" class="text-[11px] font-mono-code text-[#FFE600]">발견 0 / 17</span>
+  </div>
+  <div class="relative w-full aspect-square bg-[#05070d] rounded-xl border border-white/10 overflow-hidden">
+    <svg id="minimap-svg" viewBox="-26 -26 52 52" class="w-full h-full">
+      <!-- 이중벽 완충 통로 외곽선 -->
+      <rect x="-24" y="-24" width="48" height="48" fill="none" stroke="rgba(0,229,255,0.22)" stroke-width="0.6" stroke-dasharray="1.5 1"/>
+      <rect x="-21" y="-21" width="42" height="42" fill="rgba(255,255,255,0.02)" stroke="rgba(255,255,255,0.18)" stroke-width="0.4"/>
+      <!-- 유리 파티션 & 구역 분할선 -->
+      <line x1="0" y1="-21" x2="0" y2="-6" stroke="rgba(255,0,140,0.35)" stroke-width="0.4"/>
+      <line x1="0" y1="6" x2="0" y2="21" stroke="rgba(255,0,140,0.35)" stroke-width="0.4"/>
+      <line x1="-21" y1="0" x2="-6" y2="0" stroke="rgba(0,229,255,0.35)" stroke-width="0.4"/>
+      <line x1="6" y1="0" x2="21" y2="0" stroke="rgba(0,229,255,0.35)" stroke-width="0.4"/>
+      <!-- 중앙 항온항습 코어 -->
+      <circle cx="0" cy="0" r="3.2" fill="rgba(138,43,226,0.25)" stroke="#8A2BE2" stroke-width="0.4"/>
+      <text x="-18" y="-17.5" fill="rgba(255,230,0,0.65)" font-size="2.3" font-family="monospace">A.재료 실험</text>
+      <text x="7.5" y="-17.5" fill="rgba(255,0,140,0.75)" font-size="2.3" font-family="monospace">B.몸에 맞춤</text>
+      <text x="-18" y="19" fill="rgba(0,229,255,0.75)" font-size="2.3" font-family="monospace">C.구조 발명</text>
+      <text x="6.5" y="19" fill="rgba(0,230,118,0.75)" font-size="2.3" font-family="monospace">D.권력·의례</text>
+      <g id="minimap-pins"></g>
+      <!-- 플레이어 시야각 & 위치 -->
+      <g id="player-marker">
+        <polygon points="0,0 -4,-9 4,-9" fill="rgba(255,230,0,0.28)"/>
+        <circle cx="0" cy="0" r="1.3" fill="#FFE600" stroke="#05070d" stroke-width="0.4"/>
+      </g>
+    </svg>
+  </div>
+  <div class="grid grid-cols-2 gap-1.5 mt-2.5 text-[11px]">
+    <button data-teleport="13" class="tp-btn px-2 py-1.5 rounded-lg bg-white/5 hover:bg-[#FFE600]/20 text-left truncate border border-white/10">A. 재료의 실험</button>
+    <button data-teleport="1" class="tp-btn px-2 py-1.5 rounded-lg bg-white/5 hover:bg-[#FF008C]/20 text-left truncate border border-white/10">B. 몸에 맞춘 의자</button>
+    <button data-teleport="5" class="tp-btn px-2 py-1.5 rounded-lg bg-white/5 hover:bg-[#00E5FF]/20 text-left truncate border border-white/10">C. 구조의 발명</button>
+    <button data-teleport="0" class="tp-btn px-2 py-1.5 rounded-lg bg-white/5 hover:bg-[#00E676]/20 text-left truncate border border-white/10">D. 권력과 의례</button>
+  </div>
+  </div>
+</aside>
+
+<!-- 하단 상세 도감 패널 (의자 클릭 또는 근접 시 활성화) -->
+<section id="detail-panel" class="fixed bottom-4 left-4 right-4 md:left-auto md:right-6 md:w-[540px] max-h-[48vh] overflow-y-auto z-20 bg-[#090c15]/90 backdrop-blur-xl border border-white/20 rounded-2xl p-5 shadow-2xl transition-all duration-300 translate-y-[120%] opacity-0">
+  <div class="flex items-start justify-between gap-3">
+    <div>
+      <div class="flex items-center gap-2 text-xs font-mono-code">
+        <span id="dp-era" class="text-[#00E5FF]">이집트 · 신왕국</span>
+        <span class="text-white/30">|</span>
+        <span id="dp-badge" class="px-2 py-0.5 rounded bg-[#FF008C]/25 text-[#FF85C8]">금박 왕권의 무게</span>
+      </div>
+      <div class="flex items-baseline gap-2.5 mt-1">
+        <span id="dp-year" class="font-display text-2xl font-bold text-[#FFE600]">BC 1330경</span>
+        <h2 id="dp-name" class="font-serif-kr text-xl font-bold text-white">사자 다리 왕좌</h2>
+        <span id="dp-en" class="font-display italic text-sm text-white/60">The Lion-Legged Throne</span>
+      </div>
+    </div>
+    <button id="dp-close" class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white/80 text-xs">닫기 ✕</button>
+  </div>
+
+  <p id="dp-lead" class="font-serif-kr text-sm text-[#FFE600]/95 mt-2.5">앉는다는 것은 곧 다스린다는 뜻이었다.</p>
+  <p id="dp-body" class="text-xs text-white/75 leading-relaxed mt-1.5"></p>
+
+  <!-- 부위별 해부 3단 카드 -->
+  <div id="dp-parts" class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3"></div>
+
+  <!-- UV 보존과학 비밀 노트 -->
+  <div id="dp-uv-note" class="mt-3 p-2.5 rounded-xl bg-[#8A2BE2]/20 border border-[#8A2BE2]/50 text-xs text-[#E2B8FF]">
+    <strong class="font-mono-code text-[#00E5FF]">[UV 보존과학 메모]</strong> <span id="dp-uv-text"></span>
+  </div>
+
+  <!-- 17번 의자 전용 실시간 조율 슬라이더 -->
+  <div id="dp-tuner" class="hidden mt-3 p-3 rounded-xl bg-white/5 border border-[#00E676]/40 flex flex-wrap items-center gap-4 text-xs">
+    <label class="flex items-center gap-2 text-[#00E676]">
+      좌판 높이 <input id="slider-lift" type="range" min="-0.18" max="0.18" step="0.01" value="0" class="accent-[#00E676]">
+    </label>
+    <label class="flex items-center gap-2 text-[#00E5FF]">
+      등받이 각도 <input id="slider-tilt" type="range" min="-0.2" max="0.35" step="0.01" value="0" class="accent-[#00E5FF]">
+    </label>
+  </div>
+
+  <div class="flex flex-wrap items-center justify-between gap-2 mt-3.5 pt-3 border-t border-white/10">
+    <div id="dp-tags" class="flex flex-wrap gap-1.5 text-[11px] font-mono-code text-white/70"></div>
+    <div class="flex items-center gap-2">
+      <button id="dp-drag-sound" class="px-3 py-1.5 rounded-lg bg-[#FFE600]/20 hover:bg-[#FFE600]/30 text-[#FFE600] border border-[#FFE600]/40 text-xs font-semibold">
+        바닥에 끌어보기 (소리)
+      </button>
+      <button id="dp-next" class="px-3 py-1.5 rounded-lg bg-[#00E5FF]/20 hover:bg-[#00E5FF]/30 text-[#00E5FF] border border-[#00E5FF]/40 text-xs font-semibold">
+        다음 의자로 이동 →
+      </button>
+    </div>
+  </div>
+</section>
+
+<script>
+/* ==========================================================================
+   1. 17개 역사적 의자 큐레이션 & 기하학·CMY 컬러 스펙 데이터
+   ========================================================================== */
+const CHAIRS = [
+  {
+    id: 0, zone: 'A', pos: [-14, -13], rot: 0.45,
+    e: '이집트 · 신왕국', y: 'BC 1330경', n: '사자 다리 왕좌', en: 'The Lion-Legged Throne',
+    badge: '금박 왕권의 무게', mat: 'heavy-wood',
+    palette: { primary: 0xFFE600, secondary: 0xFF008C, accent: 0x00E5FF, wire: 0xFF4D00 },
+    l: '앉는다는 것은 곧 다스린다는 뜻이었다.',
+    b: '투탕카멘 황금 왕좌의 비례를 바탕으로 날개 달린 태양 원반 등받이, 우라에우스(코브라) 투각 팔걸이, 5발톱 사자 다리와 원통 받침대를 기하학적 면 분할과 금빛 옐로·마젠타 상감으로 재해석했다.',
+    parts: [
+      { t: '등받이 · 태양 원반', d: '경사진 금박 등받이 상단에 날개 태양 원반과 상형문 격자 부조를 양각했다.' },
+      { t: '팔걸이 · 우라에우스', d: '양측면에 날개 달린 코브라 기하학 프레임과 시안·마젠타 상감 패널을 둘렀다.' },
+      { t: '다리 · 5발톱 사자 발', d: '근육질 사자 앞발과 발톱 5개, 하부 원통 받침대 및 결속 가로대를 입체 조형했다.' }
+    ],
+    uv: '등받이 하단 상감 틈새에서 고대 밀랍 접착제와 청금석 유리 가루의 형광 반응이 관측된다.',
+    m: ['금박·준보석 상감', '우라에우스 팔걸이', '사자 발 조형']
+  },
+  {
+    id: 1, zone: 'A', pos: [-9, -15], rot: 0.25,
+    e: '그리스 · 고전기', y: 'BC 5세기', n: '클리스모스', en: 'Klismos',
+    badge: '칼날처럼 휜 다리', mat: 'light-wood',
+    palette: { primary: 0x00E5FF, secondary: 0xFFE600, accent: 0xFF008C, wire: 0x00E676 },
+    l: '의자가 권위에서 인간의 등 곡선으로 내려왔다.',
+    b: '바깥으로 유려하게 휘어진 4개의 칼날 사브르(Sabre) 다리와 어깨를 감싸는 반달형 곡면 등받이 판, 8각 등나무 케인 좌판이 보강 가로대 없이 순수한 기하학 곡률로 균형을 잡는다.',
+    parts: [
+      { t: '등받이 · 반달 곡면 판', d: '어깨뼈 곡률에 맞춘 반달 목재 판을 양쪽 기둥의 노출 장부 촉에 결속했다.' },
+      { t: '좌판 · 케인 직조 틀', d: '사다리꼴 프레임 안에 시안·옐로 격자 케인 직조 패턴을 팽팽히 엮었다.' },
+      { t: '다리 · 4개의 사브르 다리', d: '기병의 곡도처럼 앞뒤로 뻗은 네 다리가 하중을 바깥으로 분산시킨다.' }
+    ],
+    uv: '등받이 기둥 장부 이음매에 그리스 도기 화가들이 남긴 비례 분할 먹선 흔적이 보인다.',
+    m: ['곡선 목재', '사브르 다리', '인체 비례']
+  },
+  {
+    id: 2, zone: 'A', pos: [-15, -7], rot: 0.85,
+    e: '로마 · 공화정', y: 'BC 1세기', n: '세라 쿠룰리스', en: 'Sella Curulis',
+    badge: '접어서 메고 다니는 권력', mat: 'ivory-x',
+    palette: { primary: 0xFF008C, secondary: 0x00E5FF, accent: 0xFFE600, wire: 0x8A2BE2 },
+    l: '등받이 없이도 정무관의 자리는 어디든 세워졌다.',
+    b: 'X자로 교차한 S곡선 상아 다리와 중앙 청동 로제트 회전 축, 처진 가죽 안장 좌판과 양끝 원통형 볼스터 롤 쿠션이 대칭 기하학을 이룬다.',
+    parts: [
+      { t: '상부 · 열린 시야 구조', d: '등받이를 생략해 어느 방향에서도 정무관의 곧은 자세가 드러나도록 열었다.' },
+      { t: '좌판 · 가죽 안장과 볼스터', d: 'X자 상단 봉 사이에 오목한 마젠타 안장과 양끝 둥근 롤 쿠션을 배치했다.' },
+      { t: '다리 · S곡선 X프레임', d: '교차점에 8각 청동 로제트 축을 박고 발끝에 기하학적 발굽 슈즈를 씌웠다.' }
+    ],
+    uv: '중앙 청동 로제트 리벳 내부에 원로원 순회 재판소 등록 각인이 숨겨져 있다.',
+    m: ['상아·청동 리벳', 'X자 접이식', '가죽 안장 좌판']
+  },
+  {
+    id: 3, zone: 'B', pos: [9, -15], rot: -0.25,
+    e: '중국 · 명', y: '16–17세기', n: '권의', en: 'Quanyi, 圈椅',
+    badge: '못 없는 말굽 곡선', mat: 'hardwood',
+    palette: { primary: 0xFF4D00, secondary: 0xFFE600, accent: 0x00E5FF, wire: 0xFF008C },
+    l: '천원지방(天圓地方)을 한 몸에 품은 짜맞춤의 정점.',
+    b: '하늘을 뜻하는 둥근 말굽형 등받이와 땅을 뜻하는 사각 좌판이 만났다. 5단 쐐기 연귀맞춤 곡목, S자 곡선 중앙 등판과 투각 메달리온, 계단식 관통 보강대를 정교히 재현했다.',
+    parts: [
+      { t: '등받이 · 말굽과 S등판', d: '반원형 말굽 팔걸이와 중앙 S자 등판, 여의두문 투각 메달리온을 조형했다.' },
+      { t: '좌판 · 연귀 프레임', d: '45도 연귀 맞춤 사각 틀 아래에 구름무늬 기하학 보강재(Spandrels)를 끼웠다.' },
+      { t: '다리 · 계단식 보강대', d: '앞·옆·뒤 4면의 보강 가로대 높이를 다르게 배치해 장부 충돌을 피했다.' }
+    ],
+    uv: '팔걸이 연귀 이음부 안쪽에 명대 소주 목공방의 장인 인장이 자외선 아래 드러난다.',
+    m: ['황화리목', '5단 쐐기 연귀', '계단식 보강대']
+  },
+  {
+    id: 4, zone: 'B', pos: [15, -12], rot: -0.55,
+    e: '한국 · 조선', y: '14–19세기', n: '교의', en: 'Gyoui, 交椅',
+    badge: '온돌 위의 의례용 결계', mat: 'lacquer-x',
+    palette: { primary: 0xFF008C, secondary: 0xFFE600, accent: 0x00E5FF, wire: 0xFF4D00 },
+    l: '좌식의 나라에서 의자는 일상이 아니라 의식이었다.',
+    b: '주칠과 흑칠이 겹쳐진 말굽형 팔걸이, 칠보문 투각 등판, 황동 두석 감잡이 장석이 박힌 X자 접이식 다리와 하단 접이식 족좌대(발받침)가 엄숙한 비례를 세운다.',
+    parts: [
+      { t: '등받이 · 옻칠 말굽·등판', d: '마젠타·버밀리언 옻칠 말굽 팔걸이 중앙에 칠보문 기하학 투각 등판을 세웠다.' },
+      { t: '좌판 · 비단 방석·장석', d: '접이식 구조에 맞춘 유연한 좌판과 모서리 황동 감잡이 장석을 표현했다.' },
+      { t: '다리 · X다리와 족좌대', d: '황동 원형 두석 축으로 교차하는 X다리와 앞쪽 낮은 족좌대를 연결했다.' }
+    ],
+    uv: '족좌대 하단 옻칠 층 아래에서 종묘 제례 행차 당시의 전각 배치 번호가 검출된다.',
+    m: ['주칠·흑칠 목재', '백동 감잡이 장석', '접이식 족좌대']
+  },
+  {
+    id: 5, zone: 'B', pos: [14, -6], rot: -0.85,
+    e: '영국 · 18세기', y: '1720경', n: '윈저 체어', en: 'Windsor Chair',
+    badge: '9개 살대의 장력 구조', mat: 'light-wood',
+    palette: { primary: 0xFFE600, secondary: 0x00E676, accent: 0x00E5FF, wire: 0xFF008C },
+    l: '부위마다 다른 나무를 골라 쓴 장인의 공학.',
+    b: '증기로 구부린 아치형 보우 백(Bow-back), 부채꼴로 뻗은 9개의 가느다란 물푸레나무 살대와 중앙 투각 스플랫, 엉덩이 곡률로 파낸 안장형 통판 좌판, H자 선반 다리가 어우러진다.',
+    parts: [
+      { t: '등받이 · 곡목 활과 9살대', d: '증기 곡목 아치 안에 9개의 부채꼴 살대와 중앙 투각 항아리 등판을 세웠다.' },
+      { t: '좌판 · 안장 파임 통판', d: '인체 곡률에 맞춰 오목하게 성형한 두툼한 옐로·시트러스 통판 좌판이다.' },
+      { t: '다리 · 팔자형 H 보강대', d: '선반 가공 네 다리를 비스듬히 꽂고 H형(Cowhorn) 가로대로 단단히 묶었다.' }
+    ],
+    uv: '좌판 하단 쐐기 구멍 주변에 18세기 하이위컴 공방의 목재 건조 연도가 찍혀 있다.',
+    m: ['3종 혼합 목재', '안장 파임 통판', 'H자 선반 다리']
+  },
+  {
+    id: 6, zone: 'B', pos: [8, -8], rot: -0.35,
+    e: '프랑스 · 바로크', y: '17세기', n: '루이 14세 팔걸이의자', en: 'Fauteuil à la Louis XIV',
+    badge: '신분과 서열의 척도', mat: 'heavy-wood',
+    palette: { primary: 0x8A2BE2, secondary: 0xFFE600, accent: 0xFF008C, wire: 0x00E5FF },
+    l: '베르사유에서 의자의 높이와 팔걸이는 곧 계급장이었다.',
+    b: '높게 솟은 직사각 자카드 등받이와 황동 징 테두리, 소용돌이(Volute) 아칸서스 팔걸이, 역피라미드 발루스터 다리를 대각선으로 묶은 X자 살티어(Saltire) 보강대와 중앙 핀이얼이 돋보인다.',
+    parts: [
+      { t: '등받이 · 고블랭 자카드', d: '일렉트릭 바이올렛·마젠타 태피스트리 등판 둘레에 금빛 황동 징을 촘촘히 둘렀다.' },
+      { t: '팔걸이 · 소용돌이 부조', d: '끝단을 기하학적 볼류트 소용돌이로 말아 올린 팔걸이와 곡선 지지대를 조형했다.' },
+      { t: '다리 · X자 살티어 보강대', d: '4각 발루스터 다리 하단을 곡선 X자 보강대로 묶고 교차점에 핀이얼을 얹었다.' }
+    ],
+    uv: '좌판 프레임 안쪽 천 배접에서 베르사유 궁정 가구 관리청의 백합 문장 스탬프가 빛난다.',
+    m: ['금박 조각 목재', '고블랭 태피스트리', 'X자 살티어 보강대']
+  },
+  {
+    id: 7, zone: 'C', pos: [-15, 7], rot: 2.3,
+    e: '오스트리아 · 산업화', y: '1859', n: '토네트 No.14', en: 'Thonet No. 14',
+    badge: '상자 속 6개 부품의 혁명', mat: 'bentwood',
+    palette: { primary: 0xFF4D00, secondary: 0x00E5FF, accent: 0xFFE600, wire: 0xFF008C },
+    l: '의자가 처음으로 귀족의 살롱을 벗어나 모두의 카페로 들어왔다.',
+    b: '이중 증기 곡목 아치 루프가 등받이에서 뒷다리까지 이음새 없이 내려오고, 원형 좌판 링과 다리 중간을 묶는 원형 나무 링 보강대가 6개 부품 조립의 기하학을 완성한다.',
+    parts: [
+      { t: '등받이 · 이중 곡목 아치', d: '외부 큰 원호와 내부 작은 원호 두 줄기의 증기 곡목이 우아한 루프를 그린다.' },
+      { t: '좌판 · 원형 케인 시트', d: '원형 프레임 안에 8각 등나무 케인 패턴을 엮고 노출 볼트 헤드를 표현했다.' },
+      { t: '다리 · 원형 링 보강대', d: '4개의 곡선 다리 중간 높이에 원형 링 보강대를 끼워 비틀림 강성을 확보했다.' }
+    ],
+    uv: '좌판 링 안쪽 종이 라벨에서 1862년 런던 만국박람회 출품 검인 잉크가 나타난다.',
+    m: ['증기 곡목(Bentwood)', '6부품 10나사', '원형 링 보강대']
+  },
+  {
+    id: 8, zone: 'C', pos: [-14, 14], rot: 2.6,
+    e: '영국 · 아르누보', y: '1902', n: '힐하우스 래더백', en: 'Hill House Ladderback',
+    badge: '141cm의 수직 건축선', mat: 'hardwood',
+    palette: { primary: 0x8A2BE2, secondary: 0x00E5FF, accent: 0xFF008C, wire: 0xFFE600 },
+    l: '앉기 위한 도구가 방의 공기를 가르는 수직 기둥이 되었다.',
+    b: '141cm 높이로 솟은 두 수직 기둥 사이에 최상단 4단 정사각 체크 격자와 7단의 얇은 수평 가로살, 사다리꼴 자카드 방석이 극단적인 수직 기하학 비례를 만든다.',
+    parts: [
+      { t: '등받이 · 체크 격자와 가로살', d: '최상단 4단 체크 격자와 리듬감 있는 7단 수평 가로살을 정밀하게 배치했다.' },
+      { t: '좌판 · 사다리꼴 방석', d: '바이올렛·시안 기하학 격자 쿠션을 얹은 사다리꼴 목재 프레임을 조형했다.' },
+      { t: '다리 · 수직 기둥과 단차', d: '등받이 기둥이 그대로 바닥까지 뻗어 공간에 건축적 수직선을 긋는다.' }
+    ],
+    uv: '최상단 체크 격자 뒷면에서 찰스 레니 매킨토시의 스텐실 도면 눈금이 관측된다.',
+    m: ['흑단색 물푸레나무', '141cm 사다리 격자', '공간 수직 분할']
+  },
+  {
+    id: 9, zone: 'C', pos: [-8, 15], rot: 2.85,
+    e: '네덜란드 · 데 스틸', y: '1918', n: '레드 블루 체어', en: 'Red Blue Chair',
+    badge: '직선과 면의 입체 추상', mat: 'hardwood',
+    palette: { primary: 0xFF008C, secondary: 0x00E5FF, accent: 0xFFE600, wire: 0xFFE600 },
+    l: '의자라는 덩어리를 해체해 3차원 좌표축으로 다시 조립했다.',
+    b: '마젠타-레드 등판 보드와 시안-블루 좌판 보드, 직교하는 다크 네이비 규격 각재 프레임과 12개소의 노란색(Yellow) 절단 끝단면이 X·Y·Z 3차원 좌표계를 시각화한다.',
+    parts: [
+      { t: '등받이 · 붉은 평면 보드', d: '기울어진 마젠타-레드 합판이 직교 각재 프레임 위에 맞닿아 면의 독립성을 드러낸다.' },
+      { t: '좌판 · 푸른 평면 보드', d: '시안-블루 좌판 아래의 각재들이 서로 파고들지 않고 면과 면으로 교차한다.' },
+      { t: '다리 · 12개 노란 절단 단면', d: '모든 각재의 절단 끝단면을 순수 옐로로 칠해 무한히 뻗는 좌표선을 암시한다.' }
+    ],
+    uv: '좌판 하단 각재 교차점에 헤릿 리트벨트가 직접 연필로 적은 목심 치수 표기가 남아 있다.',
+    m: ['규격 각재·합판', '리트벨트 조인트', '삼원색 조형']
+  },
+  {
+    id: 10, zone: 'C', pos: [-7, 9], rot: 2.1,
+    e: '독일 · 바우하우스', y: '1928', n: '체스카 B32', en: 'Cesca Chair',
+    badge: '뒷다리 없는 외팔보', mat: 'tubular-steel',
+    palette: { primary: 0x00E5FF, secondary: 0xFFE600, accent: 0xFF008C, wire: 0x00E676 },
+    l: '하나의 강철 파이프가 뒷다리의 존재 이유를 지웠다.',
+    b: '이음매 없는 연속 S자 크롬-시안 강관 프레임이 뒷다리 없이 좌판과 등받이를 공중에 띄우고, 옐로 원목 테두리 안의 등나무 케인 직조가 산업 금속과 대비를 이룬다.',
+    parts: [
+      { t: '등받이 · 강관 상단 케인 틀', d: '연속 강관 상단 끝에 원목 프레임과 케인 직조 패널을 결속했다.' },
+      { t: '좌판 · 공중 외팔보 시트', d: '뒷다리 지지대 없이 강관 프레임 위에만 얹힌 캔틸레버 좌판이다.' },
+      { t: '다리 · 연속 S자 크롬 강관', d: '바닥 썰매형 프레임에서 수직으로 꺾여 올라오는 한 줄기 강관 구조다.' }
+    ],
+    uv: '강관 굽힘 곡률 내측에서 데사우 바우하우스 금속 공방의 냉간 인발 테스트 마크가 보인다.',
+    m: ['22mm 크롬 강관', '외팔보(Cantilever)', '원목·케인 직조']
+  },
+  {
+    id: 11, zone: 'C', pos: [-11, 11], rot: 2.45,
+    e: '핀란드 · 모더니즘', y: '1932', n: '파이미오 체어', en: 'Paimio Chair',
+    badge: '호흡을 여는 110도 각도', mat: 'molded-plywood',
+    palette: { primary: 0xFFE600, secondary: 0xFF4D00, accent: 0x00E5FF, wire: 0xFF008C },
+    l: '차가운 강철 대신 따뜻한 나무를 휘어 병든 몸을 안았다.',
+    b: '양옆의 닫힌 적층 합판 썰매 루프 사이에 두루마리처럼 말린 한 장의 연속 자작나무 성형 합판 시트가 걸려 있으며, 머리받침 상단에는 3개의 통기 슬롯이 뚫려 있다.',
+    parts: [
+      { t: '등받이 · 두루마리·통기 슬롯', d: '상단을 둥글게 말아 목을 받치고 열기를 배출하는 3개의 통기 슬롯을 뚫었다.' },
+      { t: '좌판 · 연속 성형 합판 쉘', d: '등받이에서 무릎 아래 말림까지 한 장의 합판 띠가 탄성 있게 휘어진다.' },
+      { t: '다리 · 닫힌 썰매 루프', d: '양측면의 닫힌 적층 합판 고리가 휘어짐과 비틀림 하중을 동시에 흡수한다.' }
+    ],
+    uv: '머리받침 말림 안쪽에서 알바 알토가 호흡 각도 110도를 계산한 목탄 보조선이 나타난다.',
+    m: ['자작나무 적층 합판', '3개 통기 슬롯', '닫힌 썰매 루프']
+  },
+  {
+    id: 12, zone: 'D', pos: [7, 8], rot: -2.15,
+    e: '미국 · 전후 디자인', y: '1946', n: '이임스 LCW', en: 'Eames Molded Plywood Chair',
+    badge: '부상병 부목에서 태어난 곡선', mat: 'molded-plywood',
+    palette: { primary: 0xFF4D00, secondary: 0x8A2BE2, accent: 0xFFE600, wire: 0x00E5FF },
+    l: '전쟁의 성형 기술이 가장 친밀한 일상의 조각이 되었다.',
+    b: '3차원 복합 곡면으로 열압착 성형된 버밀리언·바이올렛 합판 등받이 쉘과 안장 굴곡 좌판, 이를 잇는 구부러진 합판 척추(Spine)와 넓게 벌어진 성형 합판 다리가 낮은 무게중심을 이룬다.',
+    parts: [
+      { t: '등받이 · 3차원 곡면 쉘', d: '가로·세로 동시에 구부린 합판 등받이 뒤에 고무 쇼크 마운트 결속부를 표현했다.' },
+      { t: '좌판 · 안장 쉘과 합판 척추', d: '허벅지 끝이 아래로 말린 좌판과 이를 등받이에 잇는 합판 척추 프레임이다.' },
+      { t: '다리 · 벌어진 성형 합판 다리', d: '좌판 하부에서 앞뒤로 넓게 벌어진 두 쌍의 합판 다리가 안정감을 완성한다.' }
+    ],
+    uv: '등받이 뒷면 고무 쇼크 마운트 주변에서 카잠(Kazam!) 성형기 압력 실험 번호가 빛난다.',
+    m: ['성형 호두나무 합판', '고무 쇼크 마운트', '합판 척추 구조']
+  },
+  {
+    id: 13, zone: 'D', pos: [13, 7], rot: -2.35,
+    e: '덴마크 · 스칸디나비아', y: '1949', n: '위시본 체어 CH24', en: 'Wishbone Chair',
+    badge: 'Y자 살대와 120m 종이끈', mat: 'light-wood',
+    palette: { primary: 0x00E676, secondary: 0xFFE600, accent: 0x00E5FF, wire: 0xFF008C },
+    l: '명나라 의자의 초상화를 북유럽의 수공예 언어로 번역하다.',
+    b: '증기 곡목 반원형 톱레일과 새의 차골(Wishbone) 모양 Y자 등받이 살대, 4방향 대각선 엔벨로프 패턴으로 엮은 120m 덴마크 종이끈 좌판, 테이퍼드 원형 다리가 조화를 이룬다.',
+    parts: [
+      { t: '등받이 · 반원 톱레일·Y살대', d: '증기로 구부린 반원형 팔걸이와 중앙 Y자 등받이 판이 척추를 부드럽게 받친다.' },
+      { t: '좌판 · 엔벨로프 종이끈', d: '4방향 대각선 편지봉투 패턴으로 직조된 시트러스·옐로 종이끈 좌판이다.' },
+      { t: '다리 · 테이퍼드 원형 다리', d: '아래로 갈수록 가늘어지는 원형 다리와 측면 보강 가로대로 경쾌함을 살렸다.' }
+    ],
+    uv: '톱레일 중앙 핑거 조인트 이음새에 한스 웨그너 공방의 초판 시리얼 번호가 각인되어 있다.',
+    m: ['핑거 조인트 곡목', 'Y자 등받이', '120m 종이끈 직조']
+  },
+  {
+    id: 14, zone: 'D', pos: [15, 13], rot: -2.65,
+    e: '덴마크 · 팝', y: '1960', n: '팬톤 체어', en: 'Panton Chair',
+    badge: '이음새 없는 S자 일체형', mat: 'plastic',
+    palette: { primary: 0xFF008C, secondary: 0xFF4D00, accent: 0xFFE600, wire: 0x00E5FF },
+    l: '다리·좌판·등받이의 경계가 녹아내린 최초의 일체형 의자.',
+    b: '하나의 금형에서 단번에 사출 성형된 S자 유선형 캔틸레버 쉘과 측면 응력 보강 리브, U자형 베이스 림이 이음새 없는 순수 기하학 곡면으로 흐른다.',
+    parts: [
+      { t: '등받이 · 유연한 S자 쉘', d: '상단으로 갈수록 얇아지는 비비드 마젠타 곡면 쉘이 허리 움직임에 반응한다.' },
+      { t: '좌판 · 측면 보강 리브', d: '곡면 가장자리를 따라 도톰한 테두리 리브를 둘러 캔틸레버 강성을 확보했다.' },
+      { t: '다리 · U자형 베이스 림', d: '바닥과 맞닿는 넓은 U자 베이스가 뒷다리 없이도 전복을 막아준다.' }
+    ],
+    uv: '베이스 하부 리브 안쪽에서 1967년 초기 폴리우레탄 성형 테스트 배합 기록이 드러난다.',
+    m: ['단일 사출 성형', '일체형 S곡선', '측면 응력 리브']
+  },
+  {
+    id: 15, zone: 'D', pos: [10, 15], rot: -2.85,
+    e: '프랑스 · 동시대', y: '2002', n: '루이 고스트', en: 'Louis Ghost',
+    badge: '투명하게 돌아온 바로크의 유령', mat: 'polycarbonate',
+    palette: { primary: 0x00E5FF, secondary: 0x8A2BE2, accent: 0xFF008C, wire: 0xFFFFFF },
+    l: '과거의 권위를 지우지 않고 투명하게 비워버린 역설.',
+    b: '루이 16세 메달리온 팔걸이의자 실루엣을 빛이 투과·굴절하는 반투명 시안-바이올렛 폴리카보네이트 단일 사출로 복원하고, 기하학적 메달리온 이중 테두리와 발광 엣지 와이어를 더했다.',
+    parts: [
+      { t: '등받이 · 투명 메달리온', d: '타원형 메달리온 이중 테두리를 투명 폴리카보네이트로 이음새 없이 성형했다.' },
+      { t: '팔걸이 · 적층 안착 구조', d: '6개까지 수직으로 겹쳐 쌓을 수 있는 기하학적 단차 팔걸이를 조형했다.' },
+      { t: '다리 · 빛이 투과되는 다리', d: '좌판 하부 사출 리브와 4개의 테이퍼드 다리가 CMY 광원을 프리즘처럼 굴절시킨다.' }
+    ],
+    uv: '좌판 모서리 사출 게이트 지점에서 폴리카보네이트 분자 응력 무지개 간섭무늬가 선명하다.',
+    m: ['투명 폴리카보네이트', '메달리온 패러디', '6단 적층 구조']
+  },
+  {
+    id: 16, zone: 'D', pos: [0, 12], rot: 3.14,
+    e: '오늘 · 개개인의 방', y: '지금', n: '개개인의 의자', en: 'Your Everyday Chair',
+    badge: '오직 한 사람을 위한 1mm의 조율', mat: 'swivel-mesh',
+    customizable: true,
+    palette: { primary: 0x00E676, secondary: 0x00E5FF, accent: 0xFF008C, wire: 0xFFE600 },
+    l: '왕좌가 한 사람의 권력을 과시했다면, 오늘의 의자는 한 사람의 척추를 받아낸다.',
+    b: '통기 메쉬 등받이와 3단 요추 지지대, T자 조절 팔걸이, 폭포수 엣지 좌판, 공압 가스 실린더와 5발 회전 바퀴를 갖췄다. 아래 슬라이더로 지금 당신의 체형에 맞춰 높이와 각도를 직접 조율할 수 있다.',
+    parts: [
+      { t: '등받이 · 메쉬·요추 지지대', d: '기하학적 육각 메쉬 등받이 뒤에 척추 곡선을 받치는 요추 지지대를 결합했다.' },
+      { t: '좌판 · 폭포수 엣지·틸트', d: '허벅지 압력을 줄이는 폭포수 좌판과 싱크로 틸트 메커니즘 박스를 품었다.' },
+      { t: '다리 · 가스 실린더·5발 휠', d: '높낮이 조절 가스 실린더와 5발 오성 베이스 끝의 회전 바퀴 5개를 조형했다.' }
+    ],
+    uv: '가스 실린더 하부 명판에 “이 의자의 마지막 설계자는 지금 앉아 있는 당신”이라고 적혀 있다.',
+    m: ['탄성 메쉬·요추 지지대', '가스 실린더 조율', '5발 회전 캐스터']
+  }
+];
+
+/* ==========================================================================
+   2. Web Audio API 재질별 바닥 끌림 마찰음 엔진
+   ========================================================================== */
+let audioCtx = null;
+let soundEnabled = true;
+
+/* 큐레이션: 시대가 아니라 "몸의 어느 감각이 먼저 반응하는가"로 분류 */
+(function(){
+  const old=CHAIRS.map(c=>({pos:c.pos,rot:c.rot,zone:c.zone}));
+  const slots={A:[],B:[],C:[],D:[]};old.forEach(o=>slots[o.zone].push(o));
+  const NEW={A:[13,14,15],B:[1,11,12,16],C:[5,7,8,9,10],D:[0,2,3,4,6]};
+  const SENSE={};
+  const META={A:['재료의 실험 · 의자가 새로운 재료를 만난 순간','MATERIAL'],B:['몸에 맞춘 의자 · 앉는 사람의 몸에서 출발한 곡선과 각도','BODY'],C:['구조의 발명 · 부품과 살대와 외팔보로 하중을 푸는 방법','STRUCTURE'],D:['권력과 의례 · 앉는 자리가 곧 신분이던 의자','POWER']};
+  Object.keys(NEW).forEach(z=>NEW[z].forEach((id,i)=>{const sl=slots[z][i],c=CHAIRS[id];c.pos=sl.pos;c.rot=sl.rot;c.zone=z;c.e=(SENSE[id]||META[z][0]);c.y=META[z][1]}));
+})();
+const ZLAB={A:'재료의 실험',B:'몸에 맞춘 의자',C:'구조의 발명',D:'권력과 의례'};
+function playChairDragSound(mat = 'heavy-wood') {
+  if (!soundEnabled) return;
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+
+    const profiles = {
+      'heavy-wood':     { f1: 180, f2: 320, q: 3.2, lfo: 16, thud: 78,  dur: 0.65 },
+      'hardwood':       { f1: 250, f2: 470, q: 4.0, lfo: 22, thud: 102, dur: 0.58 },
+      'lacquer-x':      { f1: 300, f2: 560, q: 4.4, lfo: 24, thud: 115, dur: 0.55 },
+      'ivory-x':        { f1: 370, f2: 700, q: 4.8, lfo: 28, thud: 132, dur: 0.52 },
+      'light-wood':     { f1: 330, f2: 640, q: 4.2, lfo: 25, thud: 126, dur: 0.52 },
+      'bentwood':       { f1: 420, f2: 810, q: 4.8, lfo: 30, thud: 148, dur: 0.48 },
+      'molded-plywood': { f1: 360, f2: 720, q: 4.4, lfo: 24, thud: 128, dur: 0.52 },
+      'tubular-steel':  { f1: 860, f2: 1580, q: 7.2, lfo: 34, thud: 205, dur: 0.50 },
+      'plastic':        { f1: 610, f2: 1100, q: 5.5, lfo: 20, thud: 172, dur: 0.48 },
+      'polycarbonate':  { f1: 730, f2: 1320, q: 6.0, lfo: 22, thud: 192, dur: 0.46 },
+      'swivel-mesh':    { f1: 520, f2: 960,  q: 5.8, lfo: 38, thud: 160, dur: 0.48 }
+    };
+    const p = profiles[mat] || profiles['heavy-wood'];
+    const now = audioCtx.currentTime;
+    const len = Math.floor(audioCtx.sampleRate * p.dur);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const out = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) out[i] = (Math.random() * 2 - 1) * 0.25;
+
+    const src = audioCtx.createBufferSource();
+    src.buffer = buf;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(p.f1, now);
+    filter.frequency.linearRampToValueAtTime(p.f2, now + p.dur * 0.4);
+    filter.Q.value = p.q;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(0.01, now);
+    gain.gain.linearRampToValueAtTime(0.45, now + 0.06);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + p.dur);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    src.start(now);
+    src.stop(now + p.dur);
+  } catch (e) {}
+}
+
+/* ==========================================================================
+   3. Three.js 3D 씬 & CMY 프리즘 3원색 손전등 + 미술관 개방형 수장고 구축
+   ========================================================================== */
+function initVaultApp() {
+  if (typeof THREE === 'undefined') {
+    setTimeout(initVaultApp, 50);
+    return;
+  }
+
+  const container = document.getElementById('canvas-container');
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x070a12);
+  scene.fog = new THREE.FogExp2(0x070a12, 0.017);
+
+  const initialFov = window.innerWidth < 760 ? 64 : 56;
+  const camera = new THREE.PerspectiveCamera(initialFov, window.innerWidth / Math.max(1, window.innerHeight), 0.1, 180);
+  camera.position.set(0, 1.68, 18.0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, window.innerWidth < 760 ? 1.5 : 2));
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.4;
+  container.appendChild(renderer.domElement);
+
+  /* --- 프로시저럴 텍스처 생성기 (연마 테라조 바닥 & CMY 직조 패턴) --- */
+  function makeTerrazzoTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#181c28';
+    ctx.fillRect(0, 0, 512, 512);
+
+    // 황동 줄눈 그리드
+    ctx.strokeStyle = 'rgba(255, 230, 0, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(1, 1, 510, 510);
+    ctx.beginPath();
+    ctx.moveTo(256, 0); ctx.lineTo(256, 512);
+    ctx.moveTo(0, 256); ctx.lineTo(512, 256);
+    ctx.stroke();
+
+    // CMY + 혼합색 테라조 석재 골재 칩
+    const chips = ['#FFE600', '#00E5FF', '#FF008C', '#8A2BE2', '#FF4D00', '#FFFFFF'];
+    for (let i = 0; i < 480; i++) {
+      ctx.fillStyle = chips[i % chips.length];
+      ctx.globalAlpha = 0.22 + (i % 5) * 0.06;
+      const x = (i * 73) % 512;
+      const y = (i * 137) % 512;
+      const r = 1.2 + (i % 4) * 1.1;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + r * 2, y + r * 0.7);
+      ctx.lineTo(x + r * 0.8, y + r * 2.1);
+      ctx.closePath();
+      ctx.fill();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(14, 14);
+    return tex;
+  }
+
+  function makeWeaveTexture(c1, c2) {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#12151f';
+    ctx.fillRect(0, 0, 128, 128);
+    ctx.strokeStyle = c1;
+    ctx.lineWidth = 3;
+    for (let i = -128; i < 256; i += 16) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i + 128, 128); ctx.stroke();
+    }
+    ctx.strokeStyle = c2;
+    ctx.lineWidth = 2;
+    for (let i = -128; i < 256; i += 16) {
+      ctx.beginPath(); ctx.moveTo(i + 128, 0); ctx.lineTo(i, 128); ctx.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    return tex;
+  }
+
+  /* --- 3.1 미술관 개방형 수장고 건축 공간 --- */
+  const floorMat = new THREE.MeshStandardMaterial({
+    map: makeTerrazzoTexture(),
+    roughness: 0.28,
+    metalness: 0.22
+  });
+  const floor = new THREE.Mesh(new THREE.PlaneGeometry(52, 52), floorMat);
+  floor.rotation.x = -Math.PI / 2;
+  floor.receiveShadow = true;
+  scene.add(floor);
+
+  // 노출 콘크리트 외벽 & 이중벽(Air-wall) 유리 갤러리 월
+  const wallMat = new THREE.MeshStandardMaterial({ color: 0x262b3a, roughness: 0.72, metalness: 0.15 });
+  const walls = [
+    { pos: [0, 3.5, -22], rot: [0, 0, 0] },
+    { pos: [0, 3.5, 22],  rot: [0, Math.PI, 0] },
+    { pos: [-22, 3.5, 0], rot: [0, Math.PI / 2, 0] },
+    { pos: [22, 3.5, 0],  rot: [0, -Math.PI / 2, 0] }
+  ];
+  walls.forEach(w => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(44, 7), wallMat);
+    m.position.set(...w.pos);
+    m.rotation.set(...w.rot);
+    m.receiveShadow = true;
+    scene.add(m);
+  });
+
+  // 천장 코퍼드(격자) 보 & CMY 아카이브 트랙 조명 레일
+  const beamMat = new THREE.MeshStandardMaterial({ color: 0x1b2030, roughness: 0.5, metalness: 0.4 });
+  const neonColors = [0xFFE600, 0x00E5FF, 0xFF008C, 0x8A2BE2];
+  for (let i = -18; i <= 18; i += 6) {
+    const bx = new THREE.Mesh(new THREE.BoxGeometry(44, 0.28, 0.28), beamMat);
+    bx.position.set(0, 6.7, i);
+    scene.add(bx);
+
+    const bz = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.28, 44), beamMat);
+    bz.position.set(i, 6.7, 0);
+    scene.add(bz);
+
+    // 트랙 레일 발광 스트립
+    const strip = new THREE.Mesh(
+      new THREE.BoxGeometry(36, 0.04, 0.05),
+      new THREE.MeshBasicMaterial({ color: neonColors[Math.abs(i / 6) % neonColors.length] })
+    );
+    strip.position.set(0, 6.53, i);
+    scene.add(strip);
+  }
+
+  // 중앙 아트리움 항온항습 디지털 글래스 키오스크 (20.5°C / 52% RH)
+  const coreGroup = new THREE.Group();
+  const coreGlass = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.5, 1.5, 4.4, 24, 1, true),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x00E5FF, transparent: true, opacity: 0.16,
+      roughness: 0.1, metalness: 0.1, side: THREE.DoubleSide
+    })
+  );
+  coreGlass.position.y = 2.2;
+  coreGroup.add(coreGlass);
+
+  const coreRingTop = new THREE.Mesh(
+    new THREE.TorusGeometry(1.52, 0.04, 12, 48),
+    new THREE.MeshBasicMaterial({ color: 0x8A2BE2 })
+  );
+  coreRingTop.rotation.x = Math.PI / 2;
+  coreRingTop.position.y = 4.35;
+  coreGroup.add(coreRingTop);
+
+  const coreRingBot = new THREE.Mesh(
+    new THREE.TorusGeometry(1.52, 0.05, 12, 48),
+    new THREE.MeshBasicMaterial({ color: 0x00E5FF })
+  );
+  coreRingBot.rotation.x = Math.PI / 2;
+  coreRingBot.position.y = 0.05;
+  coreGroup.add(coreRingBot);
+  scene.add(coreGroup);
+
+  /* 퐁피두 센터식 노출 설비: 색으로 기능을 구분한 배관·플랜지·유리 튜브 */
+  function pipe(x,y,z,len,dir,col,rad){
+    const m=new THREE.Mesh(new THREE.CylinderGeometry(rad,rad,len,24),new THREE.MeshStandardMaterial({color:col,roughness:.32,metalness:.6}));
+    if(dir==='x')m.rotation.z=Math.PI/2;else if(dir==='z')m.rotation.x=Math.PI/2;
+    m.position.set(x,y,z);scene.add(m);
+    const fm=new THREE.MeshStandardMaterial({color:0xe9ebee,roughness:.4,metalness:.7});
+    for(let t=-len/2+2;t<len/2;t+=4){
+      const f=new THREE.Mesh(new THREE.CylinderGeometry(rad*1.28,rad*1.28,.14,24),fm);
+      if(dir==='x'){f.rotation.z=Math.PI/2;f.position.set(x+t,y,z)}
+      else if(dir==='z'){f.rotation.x=Math.PI/2;f.position.set(x,y,z+t)}
+      else f.position.set(x,y+t,z);
+      scene.add(f);
+    }
+  }
+  const PB=0x1f4fe0,PG=0x14a84a,PY=0xf5d000,PR=0xe0201c;
+  [-15,-5,5,15].forEach((z,i)=>{
+    pipe(0,6.05,z,44,'x',[PB,PG,PY,PR][i],[.4,.26,.16,.3][i]);
+    pipe(0,5.62,z+.7,44,'x',[PY,PR,PB,PG][i],.12);
+  });
+  [-18,-6,6,18].forEach((x,i)=>pipe(x,6.3,0,44,'z',[PR,PB,PG,PY][i],.14));
+  [-16,-8,0,8,16].forEach((p,i)=>{
+    const c=[PB,PY,PR,PG,PB][i];
+    pipe(-21.5,3.5,p,7,'y',c,.18);pipe(21.5,3.5,p,7,'y',c,.18);
+    pipe(p,3.5,-21.5,7,'y',c,.18);pipe(p,3.5,21.5,7,'y',c,.18);
+  });
+  const tube=new THREE.Mesh(new THREE.BoxGeometry(1.7,1.7,20),new THREE.MeshPhysicalMaterial({color:0xbfe8ff,transparent:true,opacity:.14,roughness:.05,side:THREE.DoubleSide}));
+  tube.position.set(-20.4,3.6,0);tube.rotation.x=-.3;scene.add(tube);
+  const tubeEdge=new THREE.LineSegments(new THREE.EdgesGeometry(tube.geometry),new THREE.LineBasicMaterial({color:PR}));
+  tubeEdge.position.copy(tube.position);tubeEdge.rotation.copy(tube.rotation);scene.add(tubeEdge);
+
+  // 외벽을 따라 배치된 미술관 스테인리스 슬라이딩 아트 랙(Sliding Art Rack)
+  function createArtRack(x, z, rotY, accentHex) {
+    const g = new THREE.Group();
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x2c3448, metalness: 0.8, roughness: 0.25 });
+    const meshMat = new THREE.MeshBasicMaterial({ color: accentHex, wireframe: true, transparent: true, opacity: 0.26 });
+
+    for (let k = -1; k <= 1; k++) {
+      const panel = new THREE.Group();
+      const border = new THREE.Mesh(new THREE.BoxGeometry(3.2, 3.8, 0.08), frameMat);
+      border.position.y = 2.1;
+      const grid = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.6, 10, 12), meshMat);
+      grid.position.set(0, 2.1, 0.05);
+      panel.add(border, grid);
+      panel.position.z = k * 0.65;
+      g.add(panel);
+    }
+    g.position.set(x, 0, z);
+    g.rotation.y = rotY;
+    scene.add(g);
+  }
+  createArtRack(-19.5, -10, Math.PI / 2, 0xFFE600);
+  createArtRack(-19.5, 10,  Math.PI / 2, 0x00E5FF);
+  createArtRack(19.5, -10, -Math.PI / 2, 0xFF008C);
+  createArtRack(19.5, 10,  -Math.PI / 2, 0x8A2BE2);
+
+  // 4개 존 분할 저철분 유리 파티션
+  const partitionMat = new THREE.MeshPhysicalMaterial({
+    color: 0xaaccff, transparent: true, opacity: 0.12, roughness: 0.08, side: THREE.DoubleSide
+  });
+  [
+    { pos: [0, 1.8, -13], rot: [0, Math.PI / 2, 0] },
+    { pos: [0, 1.8, 13],  rot: [0, Math.PI / 2, 0] },
+    { pos: [-13, 1.8, 0], rot: [0, 0, 0] },
+    { pos: [13, 1.8, 0],  rot: [0, 0, 0] }
+  ].forEach(p => {
+    const glass = new THREE.Mesh(new THREE.PlaneGeometry(11, 3.6), partitionMat);
+    glass.position.set(...p.pos);
+    glass.rotation.set(...p.rot);
+    scene.add(glass);
+  });
+
+  /* --- 3.2 17개 명작 의자 정밀 + 기하학 하이브리드 3D 빌더 --- */
+  const weaveTexCM = makeWeaveTexture('#00E5FF', '#FF008C');
+  const weaveTexCY = makeWeaveTexture('#FFE600', '#00E676');
+
+  function addGeoWireframe(mesh, colorHex, opacity = 0.28) {
+    const edges = new THREE.EdgesGeometry(mesh.geometry, 24);
+    const line = new THREE.LineSegments(
+      edges,
+      new THREE.LineBasicMaterial({ color: colorHex, transparent: true, opacity })
+    );
+    mesh.add(line);
+  }
+
+  function makeTube(points, radius, mat, tubularSegments = 28, radialSegments = 10) {
+    const curve = new THREE.CatmullRomCurve3(points.map(p => new THREE.Vector3(...p)));
+    const geo = new THREE.TubeGeometry(curve, tubularSegments, radius, radialSegments, false);
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  function buildChairGeometry(data) {
+    const root = new THREE.Group();
+    const { primary, secondary, accent, wire } = data.palette;
+
+    const matPri = new THREE.MeshStandardMaterial({
+      color: primary, roughness: 0.34, metalness: 0.25, emissive: primary, emissiveIntensity: 0.14
+    });
+    const matSec = new THREE.MeshStandardMaterial({
+      color: secondary, roughness: 0.38, metalness: 0.3, emissive: secondary, emissiveIntensity: 0.12
+    });
+    const matAcc = new THREE.MeshStandardMaterial({
+      color: accent, roughness: 0.28, metalness: 0.45, emissive: accent, emissiveIntensity: 0.16
+    });
+    const matDark = new THREE.MeshStandardMaterial({
+      color: 0x181c2a, roughness: 0.45, metalness: 0.6
+    });
+
+    // 1. 미술관 전용 원형 좌대(Plinth) + 기하학 좌표 십자선 + CMY 링
+    const plinth = new THREE.Mesh(
+      new THREE.CylinderGeometry(1.18, 1.24, 0.14, 36),
+      new THREE.MeshStandardMaterial({ color: 0x161a26, roughness: 0.4, metalness: 0.35 })
+    );
+    plinth.position.y = 0.07;
+    plinth.receiveShadow = true;
+    root.add(plinth);
+
+    const plinthRing = new THREE.Mesh(
+      new THREE.TorusGeometry(1.2, 0.016, 8, 48),
+      new THREE.MeshBasicMaterial({ color: primary })
+    );
+    plinthRing.rotation.x = Math.PI / 2;
+    plinthRing.position.y = 0.145;
+    root.add(plinthRing);
+
+    // 좌대 위 기하학 기준축(Datum Crosshair)
+    const crossGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-1.05, 0.145, 0), new THREE.Vector3(1.05, 0.145, 0),
+      new THREE.Vector3(0, 0.145, -1.05), new THREE.Vector3(0, 0.145, 1.05)
+    ]);
+    root.add(new THREE.LineSegments(crossGeo, new THREE.LineBasicMaterial({ color: accent, transparent: true, opacity: 0.45 })));
+
+    // 의자 본체 컨테이너 (좌대 높이 y=0.14 위에 안착)
+    const chair = new THREE.Group();
+    chair.position.y = 0.14;
+    let customUpper = null;
+    let customBack = null;
+
+    switch (data.id) {
+      case 0: { // 사자 다리 왕좌 (이집트)
+        // 좌판 프레임 & 상감 패널
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.14, 0.88), matPri);
+        seat.position.set(0, 0.68, 0);
+        addGeoWireframe(seat, wire, 0.4);
+        const cushion = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.78), matAcc);
+        cushion.position.set(0, 0.77, 0);
+        chair.add(seat, cushion);
+
+        // 경사진 등받이 & 날개 달린 태양 원반(Winged Sun Disc)
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.98, 0.1), matPri);
+        back.position.set(0, 1.18, -0.4);
+        back.rotation.x = -0.12;
+        addGeoWireframe(back, secondary, 0.45);
+        const relief = new THREE.Mesh(new THREE.OctahedronGeometry(0.24, 0), matSec);
+        relief.scale.set(1.2, 1.5, 0.25);
+        relief.position.set(0, 1.18, -0.34);
+        relief.rotation.x = -0.12;
+        const sunDisc = new THREE.Mesh(new THREE.SphereGeometry(0.09, 16, 16), matSec);
+        sunDisc.position.set(0, 1.62, -0.44);
+        const wingL = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.05), matAcc);
+        wingL.position.set(-0.24, 1.62, -0.44);
+        const wingR = wingL.clone(); wingR.position.x = 0.24;
+        chair.add(back, relief, sunDisc, wingL, wingR);
+
+        // 우라에우스(코브라) 기하학 팔걸이
+        [-0.46, 0.46].forEach(x => {
+          const arm = makeTube([[x, 0.72, 0.38], [x, 1.02, 0.34], [x, 1.08, 0.0], [x, 1.05, -0.36]], 0.045, matSec);
+          const panel = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.28, 0.68), matAcc);
+          panel.position.set(x, 0.88, 0);
+          addGeoWireframe(panel, wire, 0.4);
+          chair.add(arm, panel);
+        });
+
+        // 4개의 사자 다리 + 원통 받침대 + 결속 가로대
+        [[-0.42, 0.38], [0.42, 0.38], [-0.42, -0.38], [0.42, -0.38]].forEach(([x, z]) => {
+          const leg = makeTube([[x, 0.65, z], [x * 1.04, 0.38, z * 1.08], [x, 0.14, z * 1.05]], 0.065, matPri);
+          const paw = new THREE.Mesh(new THREE.SphereGeometry(0.09, 12, 10), matSec);
+          paw.scale.set(1.0, 0.65, 1.35);
+          paw.position.set(x, 0.12, z * 1.12);
+          const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.105, 0.08, 16), matAcc);
+          drum.position.set(x, 0.04, z * 1.08);
+          chair.add(leg, paw, drum);
+        });
+        const stretcher = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.84, 12), matAcc);
+        stretcher.rotation.z = Math.PI / 2;
+        stretcher.position.set(0, 0.24, 0);
+        chair.add(stretcher);
+        break;
+      }
+
+      case 1: { // 클리스모스 (그리스)
+        // 사다리꼴 좌판 + 8각 케인 직조 텍스처
+        const seatMat = new THREE.MeshStandardMaterial({ map: weaveTexCM, roughness: 0.45, emissive: primary, emissiveIntensity: 0.1 });
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.86, 0.06, 0.76), seatMat);
+        seat.position.set(0, 0.68, 0.02);
+        addGeoWireframe(seat, primary, 0.55);
+        chair.add(seat);
+
+        // 반달형 곡면 등받이 판
+        const backCurve = makeTube([[-0.46, 0, 0.12], [-0.24, 0.04, -0.08], [0, 0.06, -0.14], [0.24, 0.04, -0.08], [0.46, 0, 0.12]], 0.07, matPri, 32, 8);
+        backCurve.scale.set(1, 1.9, 0.45);
+        backCurve.position.set(0, 1.30, -0.34);
+        addGeoWireframe(backCurve, accent, 0.45);
+        chair.add(backCurve);
+
+        // 4개의 칼날 사브르(Sabre) 다리 & 연속 등받이 기둥
+        chair.add(
+          makeTube([[-0.4, 1.34, -0.26], [-0.38, 0.68, -0.34], [-0.46, 0.32, -0.48], [-0.54, 0, -0.62]], 0.036, matSec),
+          makeTube([[0.4, 1.34, -0.26], [0.38, 0.68, -0.34], [0.46, 0.32, -0.48], [0.54, 0, -0.62]], 0.036, matSec),
+          makeTube([[-0.42, 0.68, 0.36], [-0.48, 0.34, 0.5], [-0.56, 0, 0.64]], 0.036, matPri),
+          makeTube([[0.42, 0.68, 0.36], [0.48, 0.34, 0.5], [0.56, 0, 0.64]], 0.036, matPri)
+        );
+        break;
+      }
+
+      case 2: { // 세라 쿠룰리스 (로마)
+        // S곡선 교차 X다리 2쌍 + 청동 로제트 축
+        [-0.36, 0.36].forEach(z => {
+          chair.add(
+            makeTube([[-0.48, 0.76, z], [-0.22, 0.64, z], [0.22, 0.32, z], [0.48, 0, z]], 0.038, matPri),
+            makeTube([[0.48, 0.76, z], [0.22, 0.64, z], [-0.22, 0.32, z], [-0.48, 0, z]], 0.038, matSec)
+          );
+          const rosette = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.09, 8), matAcc);
+          rosette.rotation.x = Math.PI / 2;
+          rosette.position.set(0, 0.48, z);
+          chair.add(rosette);
+        });
+        // 처진 가죽 안장 좌판 & 양끝 볼스터 롤 쿠션
+        const sling = makeTube([[-0.46, 0.76, 0], [0, 0.66, 0], [0.46, 0.76, 0]], 0.34, matPri, 20, 8);
+        sling.scale.set(1, 0.14, 1.05);
+        addGeoWireframe(sling, accent, 0.45);
+        [-0.47, 0.47].forEach(x => {
+          const bolster = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, 0.78, 16), matAcc);
+          bolster.rotation.x = Math.PI / 2;
+          bolster.position.set(x, 0.78, 0);
+          chair.add(bolster);
+        });
+        chair.add(sling);
+        break;
+      }
+
+      case 3: { // 권의 Quanyi (명나라)
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.08, 0.84), matPri);
+        seat.position.set(0, 0.72, 0);
+        addGeoWireframe(seat, wire, 0.45);
+        chair.add(seat);
+
+        // 말굽형 반원 등받이 & 외반 손잡이
+        const horseshoe = makeTube([
+          [-0.5, 0.96, 0.38], [-0.46, 1.02, 0.1], [-0.44, 1.24, -0.25],
+          [0, 1.38, -0.44],
+          [0.44, 1.24, -0.25], [0.46, 1.02, 0.1], [0.5, 0.96, 0.38]
+        ], 0.036, matSec, 40, 10);
+        // S자 곡선 중앙 등판 & 기하학 메달리온
+        const splat = makeTube([[0, 1.36, -0.42], [0, 1.05, -0.36], [0, 0.74, -0.4]], 0.12, matPri, 20, 6);
+        splat.scale.set(1.3, 1, 0.18);
+        const medallion = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.018, 8, 6), matAcc);
+        medallion.position.set(0, 1.08, -0.34);
+        chair.add(horseshoe, splat, medallion);
+
+        // 4개 원형 다리 & 단차 보강 가로대
+        [[-0.42, 0.38], [0.42, 0.38], [-0.42, -0.38], [0.42, -0.38]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.034, 0.72, 14), matPri);
+          leg.position.set(x, 0.36, z);
+          chair.add(leg);
+        });
+        const frontBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.84, 12), matAcc);
+        frontBar.rotation.z = Math.PI / 2; frontBar.position.set(0, 0.22, 0.38);
+        const sideBarL = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.76, 12), matSec);
+        sideBarL.rotation.x = Math.PI / 2; sideBarL.position.set(-0.42, 0.32, 0);
+        const sideBarR = sideBarL.clone(); sideBarR.position.x = 0.42;
+        chair.add(frontBar, sideBarL, sideBarR);
+        break;
+      }
+
+      case 4: { // 교의 Gyoui (조선)
+        // X자 접이식 다리
+        [-0.36, 0.36].forEach(x => {
+          chair.add(
+            makeTube([[x, 0.74, 0.36], [x, 0, -0.36]], 0.032, matPri),
+            makeTube([[x, 0.74, -0.36], [x, 0, 0.36]], 0.032, matSec)
+          );
+          const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.055, 0.08, 12), matAcc);
+          boss.rotation.z = Math.PI / 2; boss.position.set(x, 0.37, 0);
+          chair.add(boss);
+        });
+        // 좌판 & 옻칠 말굽 등받이 + 칠보문 등판
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.06, 0.74), matSec);
+        seat.position.set(0, 0.75, 0);
+        addGeoWireframe(seat, accent, 0.5);
+        const rail = makeTube([
+          [-0.46, 0.96, 0.34], [-0.44, 1.22, -0.22], [0, 1.36, -0.4], [0.44, 1.22, -0.22], [0.46, 0.96, 0.34]
+        ], 0.034, matPri, 36, 10);
+        const backBoard = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.58, 0.035), matAcc);
+        backBoard.position.set(0, 1.05, -0.36);
+        addGeoWireframe(backBoard, wire, 0.6);
+        // 하단 접이식 족좌대(발받침)
+        const footrest = new THREE.Mesh(new THREE.BoxGeometry(0.78, 0.05, 0.24), matAcc);
+        footrest.position.set(0, 0.06, 0.44);
+        chair.add(seat, rail, backBoard, footrest);
+        break;
+      }
+
+      case 5: { // 윈저 체어 (영국)
+        // 안장형 통판 좌판
+        const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.47, 0.075, 24), matPri);
+        seat.scale.set(1.06, 1, 0.96);
+        seat.position.set(0, 0.66, 0.03);
+        addGeoWireframe(seat, wire, 0.4);
+        chair.add(seat);
+
+        // 증기 곡목 보우 백(Bow-back) & 9개 부채꼴 살대
+        const bow = makeTube([
+          [-0.4, 0.68, -0.05], [-0.38, 1.15, -0.24], [-0.22, 1.44, -0.35],
+          [0, 1.5, -0.38],
+          [0.22, 1.44, -0.35], [0.38, 1.15, -0.24], [0.4, 0.68, -0.05]
+        ], 0.026, matSec, 36, 8);
+        chair.add(bow);
+
+        for (let s = -4; s <= 4; s++) {
+          if (s === 0) {
+            const splat = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.78, 0.025), matAcc);
+            splat.position.set(0, 1.08, -0.33);
+            splat.rotation.x = -0.14;
+            addGeoWireframe(splat, primary, 0.6);
+            chair.add(splat);
+          } else {
+            const t = s / 4;
+            const spoke = makeTube([
+              [t * 0.34, 0.68, -0.16 - (1 - Math.abs(t)) * 0.12],
+              [t * 0.36, 1.38 - Math.abs(t) * 0.16, -0.34 + Math.abs(t) * 0.08]
+            ], 0.011, matAcc, 8, 6);
+            chair.add(spoke);
+          }
+        }
+        // 팔자형 선반 다리 & H형 보강 가로대
+        [[-0.36, 0.34, -0.44, 0.44], [0.36, 0.34, 0.44, 0.44], [-0.36, -0.32, -0.44, -0.44], [0.36, -0.32, 0.44, -0.44]].forEach(([x1, z1, x2, z2]) => {
+          chair.add(makeTube([[x1, 0.64, z1], [x2, 0, z2]], 0.026, matPri, 8, 8));
+        });
+        const hL = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.78, 10), matSec);
+        hL.rotation.x = Math.PI / 2; hL.position.set(-0.4, 0.28, 0);
+        const hR = hL.clone(); hR.position.x = 0.4;
+        const hMid = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.8, 10), matAcc);
+        hMid.rotation.z = Math.PI / 2; hMid.position.set(0, 0.28, 0);
+        chair.add(hL, hR, hMid);
+        break;
+      }
+
+      case 6: { // 루이 14세 팔걸이의자 (프랑스)
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.15, 0.84), matPri);
+        seat.position.set(0, 0.68, 0.02);
+        addGeoWireframe(seat, secondary, 0.5);
+        const back = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.96, 0.1), matPri);
+        back.position.set(0, 1.24, -0.38);
+        back.rotation.x = -0.08;
+        addGeoWireframe(back, accent, 0.55);
+        chair.add(seat, back);
+
+        // 소용돌이 팔걸이
+        [-0.44, 0.44].forEach(x => {
+          chair.add(makeTube([[x, 0.74, 0.38], [x, 1.02, 0.4], [x, 1.04, 0.0], [x, 1.06, -0.34]], 0.036, matSec));
+        });
+        // 역피라미드 발루스터 다리 & X자 살티어(Saltire) 곡선 보강대
+        [[-0.4, 0.38], [0.4, 0.38], [-0.4, -0.38], [0.4, -0.38]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.028, 0.64, 8), matSec);
+          leg.position.set(x, 0.32, z);
+          chair.add(leg);
+        });
+        chair.add(
+          makeTube([[-0.4, 0.2, 0.38], [0, 0.25, 0], [0.4, 0.2, -0.38]], 0.024, matAcc),
+          makeTube([[0.4, 0.2, 0.38], [0, 0.25, 0], [-0.4, 0.2, -0.38]], 0.024, matAcc)
+        );
+        const finial = new THREE.Mesh(new THREE.OctahedronGeometry(0.065, 0), matSec);
+        finial.position.set(0, 0.32, 0);
+        chair.add(finial);
+        break;
+      }
+
+      case 7: { // 토네트 No.14 (오스트리아)
+        const seatMat = new THREE.MeshStandardMaterial({ map: weaveTexCY, roughness: 0.42 });
+        const seat = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.045, 32), seatMat);
+        seat.position.set(0, 0.68, 0.02);
+        addGeoWireframe(seat, primary, 0.55);
+        chair.add(seat);
+
+        // 이중 증기 곡목 아치 루프
+        chair.add(
+          makeTube([[-0.34, 0, -0.44], [-0.3, 0.68, -0.34], [-0.26, 1.38, -0.38], [0, 1.52, -0.4], [0.26, 1.38, -0.38], [0.3, 0.68, -0.34], [0.34, 0, -0.44]], 0.026, matPri, 42, 10),
+          makeTube([[-0.18, 0.68, -0.35], [-0.16, 1.24, -0.38], [0, 1.34, -0.39], [0.16, 1.24, -0.38], [0.18, 0.68, -0.35]], 0.022, matSec, 32, 8),
+          makeTube([[-0.32, 0.66, 0.3], [-0.38, 0.32, 0.4], [-0.42, 0, 0.46]], 0.026, matPri),
+          makeTube([[0.32, 0.66, 0.3], [0.38, 0.32, 0.4], [0.42, 0, 0.46]], 0.026, matPri)
+        );
+        // 원형 링 보강대
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.018, 10, 36), matAcc);
+        ring.rotation.x = Math.PI / 2;
+        ring.position.set(0, 0.3, 0.02);
+        chair.add(ring);
+        break;
+      }
+
+      case 8: { // 힐하우스 래더백 (매킨토시)
+        // 141cm 수직 기둥 2개
+        [-0.3, 0.3].forEach(x => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.042, 1.95, 0.042), matDark);
+          post.position.set(x, 0.975, -0.36);
+          addGeoWireframe(post, primary, 0.65);
+          chair.add(post);
+        });
+        // 최상단 체크 격자 & 7단 수평 가로살
+        for (let r = 0; r < 4; r++) {
+          const bar = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.022, 0.024), matPri);
+          bar.position.set(0, 1.88 - r * 0.075, -0.36);
+          chair.add(bar);
+        }
+        [-0.14, 0, 0.14].forEach(vx => {
+          const vbar = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.24, 0.022), matSec);
+          vbar.position.set(vx, 1.76, -0.36);
+          chair.add(vbar);
+        });
+        for (let h = 0; h < 7; h++) {
+          const rung = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.024, 0.024), matAcc);
+          rung.position.set(0, 1.48 - h * 0.12, -0.36);
+          chair.add(rung);
+        }
+        // 사다리꼴 좌판 & 앞다리
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.06, 0.66), matPri);
+        seat.position.set(0, 0.66, -0.02);
+        addGeoWireframe(seat, secondary, 0.5);
+        chair.add(seat);
+        [-0.32, 0.32].forEach(x => {
+          const fleg = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.66, 0.04), matDark);
+          fleg.position.set(x, 0.33, 0.28);
+          addGeoWireframe(fleg, accent, 0.5);
+          chair.add(fleg);
+        });
+        break;
+      }
+
+      case 9: { // 레드 블루 체어 (리트벨트)
+        // 붉은(마젠타) 등판 & 푸른(시안) 좌판
+        const redBack = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.84, 0.036), matPri);
+        redBack.position.set(0, 1.04, -0.24);
+        redBack.rotation.x = -0.34;
+        addGeoWireframe(redBack, 0xFFE600, 0.55);
+
+        const blueSeat = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.036, 0.68), matSec);
+        blueSeat.position.set(0, 0.64, 0.04);
+        blueSeat.rotation.x = 0.14;
+        addGeoWireframe(blueSeat, 0xFFE600, 0.55);
+        chair.add(redBack, blueSeat);
+
+        // 직교 검은 규격 각재 + 끝단 노란색 큐브 캡
+        const beams = [
+          { size: [0.05, 0.88, 0.05], pos: [-0.38, 0.44, 0.26] },
+          { size: [0.05, 0.88, 0.05], pos: [0.38, 0.44, 0.26] },
+          { size: [0.05, 0.84, 0.05], pos: [-0.38, 0.42, -0.32] },
+          { size: [0.05, 0.84, 0.05], pos: [0.38, 0.42, -0.32] },
+          { size: [0.05, 0.05, 0.92], pos: [-0.38, 0.86, 0.02] },
+          { size: [0.05, 0.05, 0.92], pos: [0.38, 0.86, 0.02] },
+          { size: [0.96, 0.05, 0.05], pos: [0, 0.56, 0.26] },
+          { size: [0.96, 0.05, 0.05], pos: [0, 0.42, -0.32] },
+          { size: [0.92, 0.05, 0.05], pos: [0, 0.26, 0.26] }
+        ];
+        beams.forEach(b => {
+          const m = new THREE.Mesh(new THREE.BoxGeometry(...b.size), matDark);
+          m.position.set(...b.pos);
+          addGeoWireframe(m, 0xFFE600, 0.6);
+          chair.add(m);
+        });
+        break;
+      }
+
+      case 10: { // 체스카 B32 (브로이어)
+        // 연속 S자 캔틸레버 크롬-시안 강관 프레임
+        [-0.36, 0.36].forEach(x => {
+          chair.add(makeTube([
+            [x, 0.02, -0.34], [x, 0.02, 0.38], [x, 0.64, 0.38],
+            [x, 0.64, -0.34], [x, 1.32, -0.38]
+          ], 0.024, matPri, 40, 10));
+        });
+        const topCross = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.72, 12), matPri);
+        topCross.rotation.z = Math.PI / 2; topCross.position.set(0, 1.32, -0.38);
+        chair.add(topCross);
+
+        const caneMat = new THREE.MeshStandardMaterial({ map: weaveTexCY, roughness: 0.45 });
+        const seatFrame = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.045, 0.68), matSec);
+        seatFrame.position.set(0, 0.67, 0.03);
+        const seatCane = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.05, 0.56), caneMat);
+        seatCane.position.set(0, 0.672, 0.03);
+
+        const backFrame = new THREE.Mesh(new THREE.BoxGeometry(0.72, 0.46, 0.04), matSec);
+        backFrame.position.set(0, 1.12, -0.35);
+        const backCane = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.34, 0.045), caneMat);
+        backCane.position.set(0, 1.12, -0.35);
+        chair.add(seatFrame, seatCane, backFrame, backCane);
+        break;
+      }
+
+      case 11: { // 파이미오 체어 (알바 알토)
+        // 닫힌 적층 합판 썰매 루프 양측 2개
+        [-0.42, 0.42].forEach(x => {
+          const loop = makeTube([
+            [x, 0.03, -0.44], [x, 0.03, 0.44], [x, 0.44, 0.5],
+            [x, 0.94, 0.14], [x, 1.0, -0.36], [x, 0.48, -0.48], [x, 0.03, -0.44]
+          ], 0.032, matSec, 48, 10);
+          chair.add(loop);
+        });
+        // 두루마리처럼 말린 일체형 성형 합판 시트
+        const scrollSheet = makeTube([
+          [0, 1.24, -0.32], [0, 1.32, -0.44], [0, 1.12, -0.46],
+          [0, 0.66, -0.22], [0, 0.52, 0.18], [0, 0.42, 0.46], [0, 0.32, 0.38]
+        ], 0.38, matPri, 36, 8);
+        scrollSheet.scale.set(1, 0.12, 1);
+        addGeoWireframe(scrollSheet, accent, 0.45);
+        chair.add(scrollSheet);
+        break;
+      }
+
+      case 12: { // 이임스 LCW
+        // 3차원 곡면 성형 합판 등받이 & 좌판 + 합판 척추
+        const backShell = new THREE.Mesh(new THREE.SphereGeometry(0.42, 24, 16), matPri);
+        backShell.scale.set(1.15, 0.78, 0.22);
+        backShell.position.set(0, 1.02, -0.28);
+        backShell.rotation.x = -0.22;
+        addGeoWireframe(backShell, accent, 0.45);
+
+        const seatShell = new THREE.Mesh(new THREE.SphereGeometry(0.46, 24, 16), matPri);
+        seatShell.scale.set(1.08, 0.22, 0.96);
+        seatShell.position.set(0, 0.54, 0.06);
+        seatShell.rotation.x = 0.16;
+        addGeoWireframe(seatShell, accent, 0.45);
+
+        const spine = makeTube([[0, 1.0, -0.32], [0, 0.68, -0.3], [0, 0.46, -0.08]], 0.045, matSec);
+        const legFront = makeTube([[-0.38, 0, 0.36], [-0.24, 0.52, 0.22], [0.24, 0.52, 0.22], [0.38, 0, 0.36]], 0.042, matSec);
+        const legBack = makeTube([[-0.34, 0, -0.44], [-0.22, 0.48, -0.2], [0.22, 0.48, -0.2], [0.34, 0, -0.44]], 0.042, matSec);
+        chair.add(backShell, seatShell, spine, legFront, legBack);
+        break;
+      }
+
+      case 13: { // 위시본 체어 CH24 (한스 웨그너)
+        const seatMat = new THREE.MeshStandardMaterial({ map: weaveTexCY, roughness: 0.45 });
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.055, 0.68), seatMat);
+        seat.position.set(0, 0.66, 0.02);
+        addGeoWireframe(seat, primary, 0.5);
+        chair.add(seat);
+
+        // 반원형 증기 곡목 톱레일 & Y자 등살
+        chair.add(
+          makeTube([[-0.44, 0.96, 0.24], [-0.42, 1.14, -0.18], [0, 1.24, -0.38], [0.42, 1.14, -0.18], [0.44, 0.96, 0.24]], 0.028, matSec, 36, 10),
+          makeTube([[0, 1.23, -0.38], [0, 0.98, -0.36], [-0.14, 0.68, -0.32]], 0.022, matPri),
+          makeTube([[0, 0.98, -0.36], [0.14, 0.68, -0.32]], 0.022, matPri)
+        );
+        // 4개 테이퍼드 원형 다리
+        [[-0.36, 0.32, -0.4, 0.36], [0.36, 0.32, 0.4, 0.36], [-0.34, -0.3, -0.42, 1.06], [0.34, -0.3, 0.42, 1.06]].forEach(([x1, z1, x2, topY]) => {
+          chair.add(makeTube([[x2, 0, z1], [x1, topY, z1]], 0.024, matSec, 10, 8));
+        });
+        break;
+      }
+
+      case 14: { // 팬톤 체어 (베르너 팬톤) — 등받이에서 좌판, 바닥으로 이어지는 S자 일체형
+        const cl = new THREE.SplineCurve([
+          [-0.30, 1.38], [-0.34, 1.08], [-0.27, 0.74], [-0.10, 0.54], [0.22, 0.49],
+          [0.41, 0.34], [0.34, 0.09], [0.06, 0.03], [-0.26, 0.05]
+        ].map(p => new THREE.Vector2(p[0], p[1]))).getPoints(90);
+        const th = 0.05, up = [], dn = [];
+        for (let i = 0; i < cl.length; i++) {
+          const p0 = cl[Math.max(0, i - 1)], p1 = cl[Math.min(cl.length - 1, i + 1)];
+          const tx = p1.x - p0.x, ty = p1.y - p0.y, l = Math.hypot(tx, ty) || 1;
+          const nx = -ty / l, ny = tx / l;
+          up.push(new THREE.Vector2(cl[i].x + nx * th / 2, cl[i].y + ny * th / 2));
+          dn.push(new THREE.Vector2(cl[i].x - nx * th / 2, cl[i].y - ny * th / 2));
+        }
+        const shp = new THREE.Shape(up.concat(dn.reverse()));
+        const pg = new THREE.ExtrudeGeometry(shp, { depth: 0.46, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.022, bevelSegments: 4, curveSegments: 1 });
+        pg.translate(0, 0, -0.23);
+        pg.rotateY(-Math.PI / 2);
+        pg.computeVertexNormals();
+        const pan = new THREE.Mesh(pg, matPri);
+        pan.castShadow = true;
+        addGeoWireframe(pan, accent, 0.35);
+        chair.add(pan);
+        break;
+      }
+
+      case 15: { // 루이 고스트 (필리프 스탁)
+        const ghostMat = new THREE.MeshPhysicalMaterial({
+          color: primary, transparent: true, opacity: 0.46,
+          roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide
+        });
+        const medallion = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.04, 32), ghostMat);
+        medallion.rotation.x = Math.PI / 2 - 0.1;
+        medallion.scale.set(0.95, 1, 1.24);
+        medallion.position.set(0, 1.18, -0.34);
+        addGeoWireframe(medallion, accent, 0.75);
+
+        const ghostSeat = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.05, 0.72), ghostMat);
+        ghostSeat.position.set(0, 0.68, 0.02);
+        addGeoWireframe(ghostSeat, secondary, 0.75);
+        chair.add(medallion, ghostSeat);
+
+        [-0.38, 0.38].forEach(x => {
+          const arm = makeTube([[x, 0.7, 0.34], [x, 0.98, 0.34], [x, 1.02, -0.28]], 0.026, ghostMat);
+          chair.add(arm);
+        });
+        [[-0.34, 0.34], [0.34, 0.34], [-0.34, -0.34], [0.34, -0.34]].forEach(([x, z]) => {
+          const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.032, 0.02, 0.68, 12), ghostMat);
+          leg.position.set(x, 0.34, z);
+          addGeoWireframe(leg, 0xFFFFFF, 0.55);
+          chair.add(leg);
+        });
+        break;
+      }
+
+      case 16: { // 17번 개개인의 의자 (실시간 조율 가능)
+        // 5발 오성 베이스 & 5개의 회전 캐스터 바퀴
+        for (let b = 0; b < 5; b++) {
+          const ang = (b * Math.PI * 2) / 5;
+          const bx = Math.cos(ang) * 0.44;
+          const bz = Math.sin(ang) * 0.44;
+          const spoke = makeTube([[0, 0.16, 0], [bx, 0.09, bz]], 0.024, matDark, 8, 8);
+          const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.035, 16), matAcc);
+          wheel.rotation.z = Math.PI / 2;
+          wheel.rotation.y = ang;
+          wheel.position.set(bx, 0.045, bz);
+          chair.add(spoke, wheel);
+        }
+        const cylLower = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.05, 0.34, 16), matDark);
+        cylLower.position.y = 0.32;
+        chair.add(cylLower);
+
+        // 높이 조절 가능한 상부 프레임 그룹
+        customUpper = new THREE.Group();
+        const piston = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.22, 16), matSec);
+        piston.position.y = 0.54;
+
+        const seatMesh = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.075, 0.72), matPri);
+        seatMesh.position.set(0, 0.66, 0.03);
+        addGeoWireframe(seatMesh, wire, 0.55);
+
+        // T자 팔걸이 2개
+        [-0.42, 0.42].forEach(x => {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.28, 0.05), matDark);
+          post.position.set(x, 0.8, 0.04);
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.035, 0.36), matSec);
+          pad.position.set(x, 0.94, 0.06);
+          customUpper.add(post, pad);
+        });
+
+        // 틸트 조절 가능한 등받이 그룹
+        customBack = new THREE.Group();
+        customBack.position.set(0, 0.68, -0.32);
+        const spineBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.45, 0.04), matDark);
+        spineBar.position.set(0, 0.24, -0.02);
+        const meshBack = new THREE.Mesh(
+          new THREE.BoxGeometry(0.68, 0.68, 0.04),
+          new THREE.MeshStandardMaterial({ color: primary, wireframe: false, roughness: 0.4, emissive: primary, emissiveIntensity: 0.15 })
+        );
+        meshBack.position.set(0, 0.48, 0);
+        addGeoWireframe(meshBack, wire, 0.75);
+        const lumbar = new THREE.Mesh(new THREE.BoxGeometry(0.66, 0.12, 0.065), matAcc);
+        lumbar.position.set(0, 0.28, 0.02);
+        customBack.add(spineBar, meshBack, lumbar);
+
+        customUpper.add(piston, seatMesh, customBack);
+        chair.add(customUpper);
+        break;
+      }
+    }
+
+    root.add(chair);
+    root.position.set(data.pos[0], 0, data.pos[1]);
+    root.rotation.y = data.rot;
+    root.userData = { chairData: data, chairId: data.id, chairMesh: chair, customUpper, customBack };
+    root.traverse(obj => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        if (obj.material) {
+          const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+          mats.forEach(material => {
+            if (material && material.side === THREE.FrontSide && (material.transparent || material.wireframe)) material.side = THREE.DoubleSide;
+          });
+        }
+      }
+    });
+    scene.add(root);
+    return root;
+  }
+
+  const chairGroups = CHAIRS.map(d => buildChairGeometry(d));
+
+  /* 사실적 재질: 나뭇결 범프, 과한 발광 억제 */
+  const GR=(()=>{const c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d');g.fillStyle='#808080';g.fillRect(0,0,256,256);
+    for(let i=0;i<420;i++){const y=Math.random()*256;g.strokeStyle='rgba('+(Math.random()<.5?'0,0,0':'255,255,255')+','+Math.random()*.25+')';g.lineWidth=Math.random()*1.6;g.beginPath();g.moveTo(0,y);g.bezierCurveTo(80,y+Math.random()*6-3,170,y+Math.random()*6-3,256,y);g.stroke()}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;return t})();
+  const seenMat=new Set();
+  chairGroups.forEach(g=>g.traverse(m=>{if(m.isMesh&&m.material&&m.material.isMeshStandardMaterial&&!seenMat.has(m.material)){const q=m.material;seenMat.add(q);q.bumpMap=GR;q.bumpScale=.5;q.roughness=Math.min(.9,q.roughness+.2);q.emissiveIntensity*=1}}));
+
+  /* 탐험 요소: 먼지 덮개 씌운 의자 — 눌러서 들춰 보기 */
+  const clothTex=(()=>{const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle='#808080';g.fillRect(0,0,128,128);
+    for(let i=0;i<128;i+=2){g.fillStyle='rgba(0,0,0,.18)';g.fillRect(i,0,1,128);g.fillRect(0,i,128,1)}
+    const t=new THREE.CanvasTexture(c);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.repeat.set(10,10);return t})();
+  const cloths=[];
+  [].forEach(id=>{
+    const gp=chairGroups[id];if(!gp)return;
+    const geo=new THREE.PlaneGeometry(3,3,36,36);geo.rotateX(-Math.PI/2);
+    const p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i),rr=Math.hypot(x,z),a=Math.atan2(z,x);
+      p.setY(i,Math.max(.04,1.75*Math.exp(-Math.pow(rr/.78,3)))+Math.sin(a*11)*.045*Math.min(1,rr))}
+    geo.computeVertexNormals();
+    const m=new THREE.Mesh(geo,new THREE.MeshStandardMaterial({color:0xd8d2c2,roughness:.96,bumpMap:clothTex,bumpScale:.8,side:THREE.DoubleSide,transparent:true}));
+    m.position.set(gp.position.x,0,gp.position.z);m.rotation.y=gp.rotation.y;m.castShadow=true;m.receiveShadow=true;
+    m.frustumCulled=false;scene.add(m);cloths.push({mesh:m,id,lift:0,gone:false,orig:Float32Array.from(geo.attributes.position.array)});
+  });
+  function updateCloths(dt){
+    cloths.forEach(c=>{
+      if(!(c.lift>0)||c.done)return;
+      c.lift+=dt;
+      const t=Math.min(1,c.lift/2.6),p=c.mesh.geometry.attributes.position,o=c.orig,dx=c.ldx,dz=c.ldz,px=-dz,pz=dx;
+      for(let i=0;i<p.count;i++){
+        const ox=o[i*3],oy=o[i*3+1],oz=o[i*3+2],w=(1-(ox*dx+oz*dz)/1.5)/2,
+          L=Math.max(0,Math.min(1,(t*1.7-w*.9)/.55)),e=L*L*(3-2*L),bump=Math.sin(e*Math.PI),
+          sh=e*(1.5+w*.7),rip=Math.sin(w*9+t*8)*.14*bump;
+        p.setXYZ(i,ox+dx*sh+px*rip,oy*(1-e)+e*.05+bump*(.9+.3*Math.sin(w*7+t*6)),oz+dz*sh+pz*rip);
+      }
+      p.needsUpdate=true;c.mesh.geometry.computeVertexNormals();
+      if(t>=1)c.done=true;
+    });
+  }
+
+  /* --- 3.3 조명 시스템 (기본 갤러리 보조등 + CMY 프리즘 3원색 손전등) --- */
+  // 화면이 검게 보이지 않도록 미술관 야간 보안·갤러리 기본 조명 확보
+  const hemiLight = new THREE.HemisphereLight(0xdbe8ff, 0x1a1528, 0.95);
+  scene.add(hemiLight);
+
+  const dirLight = new THREE.DirectionalLight(0xfff5e4, 0.6);
+  dirLight.position.set(8, 18, 10);
+  scene.add(dirLight);
+
+  // 각 존 천장 포인트 라이트 (CMY + 바이올렛 원색 포인트)
+  [
+    { pos: [-12, 5.8, -12], color: 0xFFE600, int: 1.1 },
+    { pos: [12, 5.8, -12],  color: 0xFF008C, int: 1.1 },
+    { pos: [-12, 5.8, 12],  color: 0x00E5FF, int: 1.1 },
+    { pos: [12, 5.8, 12],   color: 0x8A2BE2, int: 1.2 }
+  ].forEach(zl => {
+    const pl = new THREE.PointLight(zl.color, zl.int, 22, 1.5);
+    pl.position.set(...zl.pos);
+    scene.add(pl);
+  });
+
+  // 3원색 CMY 프리즘 스포트라이트 손전등 (마우스 커서 방향으로 조준)
+  function createBeamSpot(hex, intensity) {
+    const spot = new THREE.SpotLight(hex, intensity, 34, Math.PI / 6.5, 0.48, 1.1);
+    spot.castShadow = true;
+    spot.shadow.mapSize.width = 1024;
+    spot.shadow.mapSize.height = 1024;
+    scene.add(spot);
+    scene.add(spot.target);
+    return spot;
+  }
+
+  const spotCyan    = createBeamSpot(0x00E5FF, 5.2);
+  const spotMagenta = createBeamSpot(0xFF008C, 5.2);
+  const spotYellow  = createBeamSpot(0xFFE600, 5.4);
+  // Three colored beams remain visible, but only one computes dynamic shadows for smoother mobile performance.
+  spotCyan.castShadow = true;
+  spotMagenta.castShadow = false;
+  spotYellow.castShadow = false;
+  spotCyan.shadow.mapSize.set(window.innerWidth < 760 ? 512 : 768, window.innerWidth < 760 ? 512 : 768);
+
+  /* --- 3.4 평면도 미니맵 핀 생성 --- */
+  const minimapPins = document.getElementById('minimap-pins');
+  CHAIRS.forEach(c => {
+    const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    g.style.cursor = 'pointer';
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', c.pos[0]);
+    circle.setAttribute('cy', c.pos[1]);
+    circle.setAttribute('r', '1.05');
+    circle.setAttribute('fill', '#1f2937');
+    circle.setAttribute('stroke', '#' + c.palette.primary.toString(16).padStart(6, '0'));
+    circle.setAttribute('stroke-width', '0.45');
+    circle.id = `pin-${c.id}`;
+    g.appendChild(circle);
+    g.addEventListener('click', () => teleportToChair(c.id));
+    minimapPins.appendChild(g);
+  });
+
+  /* --- 3.5 인터랙션: 마우스 커서 손전등 조준, 근접 텍스트, 이동 및 상세 도감 --- */
+  const raycaster = new THREE.Raycaster();
+  const mouseNDC = new THREE.Vector2(0, 0);
+  const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), -0.65);
+  const beamTargetPoint = new THREE.Vector3(0, 0.65, -8);
+
+  const proxTag = document.getElementById('prox-tag');
+  const detailPanel = document.getElementById('detail-panel');
+  const discovered = new Set();
+  let hoveredChairId = -1;
+  let activeChairId = -1;
+  let beamIdx = 0;
+  const mapAside = document.getElementById('vault-map');
+
+  // 시점 회전(드래그) 및 이동(WASD/방향키)
+  let yaw = 0.25;
+  let pitch = -0.06;
+  let isDraggingLook = false;
+  let downPos = { x: 0, y: 0 };
+  let lastLookPos = { x: 0, y: 0 };
+  const keys = {};
+
+  window.addEventListener('keydown', e => { keys[e.code] = true; });
+  window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+  container.addEventListener('pointerdown', e => {
+    if (e.target.closest('button, a, input, label')) return;
+    isDraggingLook = true;
+    downPos = { x: e.clientX, y: e.clientY };
+    lastLookPos = { x: e.clientX, y: e.clientY };
+    try { container.setPointerCapture(e.pointerId); } catch (_) {}
+  });
+
+  window.addEventListener('pointermove', e => {
+    mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+    mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+
+    document.documentElement.style.setProperty('--mx', e.clientX + 'px');
+    document.documentElement.style.setProperty('--my', e.clientY + 'px');
+
+    if (isDraggingLook && e.buttons !== 0) {
+      const dx = e.clientX - lastLookPos.x;
+      const dy = e.clientY - lastLookPos.y;
+      yaw -= dx * (window.innerWidth < 760 ? 0.006 : 0.0042);
+      pitch = Math.max(-1.32, Math.min(0.58, pitch - dy * 0.004));
+      lastLookPos = { x: e.clientX, y: e.clientY };
+    }
+
+    // 손전등 빔이 닿는 3D 좌표 계산
+    raycaster.setFromCamera(mouseNDC, camera);
+    const hitPt = new THREE.Vector3();
+    if (raycaster.ray.intersectPlane(groundPlane, hitPt)) {
+      beamTargetPoint.copy(hitPt);
+    }
+
+    // 손전등 불빛(또는 커서)과 가까운 의자 탐색 → 근접 시 텍스트 표시
+    let closest = null;
+    let minDist = 3.2;
+    chairGroups.forEach(g => {
+      const d = g.position.distanceTo(beamTargetPoint);
+      if (d < minDist) {
+        minDist = d;
+        closest = g.userData.chairData;
+      }
+    });
+
+    if (closest) {
+      hoveredChairId = closest.id;
+      markDiscovered(closest.id);
+
+      // 3D 좌표를 2D 화면 좌표로 변환해 태그 표시
+      const worldHead = new THREE.Vector3(closest.pos[0], 1.55, closest.pos[1]);
+      worldHead.project(camera);
+      const sx = (worldHead.x * 0.5 + 0.5) * window.innerWidth;
+      const sy = (-worldHead.y * 0.5 + 0.5) * window.innerHeight;
+
+      document.getElementById('prox-year').textContent = closest.y;
+      document.getElementById('prox-zone').textContent = ZLAB[closest.zone];
+      document.getElementById('prox-name').textContent = closest.n;
+      document.getElementById('prox-line').textContent = closest.l;
+      proxTag.style.left = Math.max(140, Math.min(window.innerWidth - 140, sx)) + 'px';
+      proxTag.style.top = Math.max(90, Math.min(window.innerHeight - 90, sy)) + 'px';
+      proxTag.classList.add('visible');
+    } else {
+      hoveredChairId = -1;
+      proxTag.classList.remove('visible');
+    }
+  });
+
+  window.addEventListener('pointerup', e => {
+    const moved = Math.hypot(e.clientX - downPos.x, e.clientY - downPos.y);
+    isDraggingLook = false;
+    if (moved < 9 && e.target.closest('#canvas-container')) {
+      mouseNDC.x = (e.clientX / window.innerWidth) * 2 - 1;
+      mouseNDC.y = -(e.clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(mouseNDC, camera);
+      const clothHit = raycaster.intersectObjects(cloths.filter(c => !c.gone && !c.lift).map(c => c.mesh))[0];
+      if (clothHit) {
+        const c = cloths.find(c => c.mesh === clothHit.object);
+        if (c) {
+          const cdx = camera.position.x - c.mesh.position.x, cdz = camera.position.z - c.mesh.position.z, cl = Math.hypot(cdx, cdz) || 1;
+          const rx = cdz / cl, rz = -cdx / cl, th = c.mesh.rotation.y;
+          c.ldx = rx * Math.cos(th) - rz * Math.sin(th); c.ldz = rx * Math.sin(th) + rz * Math.cos(th);
+          c.lift = 0.001; try { playChairDragSound('fabric'); } catch (_) {} return;
+        }
+      }
+      const chairHit = raycaster.intersectObjects(chairGroups, true).find(h => {
+        let o = h.object;
+        while (o && o !== scene && o.userData.chairId === undefined) o = o.parent;
+        return o && o.userData.chairId !== undefined;
+      });
+      if (chairHit) {
+        let root = chairHit.object;
+        while (root && root !== scene && root.userData.chairId === undefined) root = root.parent;
+        if (root && root.userData.chairId !== undefined) openChairDetail(root.userData.chairId);
+      } else if (hoveredChairId !== -1) {
+        openChairDetail(hoveredChairId);
+      }
+    }
+  });
+
+  function markDiscovered(id) {
+    if (!discovered.has(id)) {
+      discovered.add(id);
+      document.getElementById('discover-count').textContent = `발견 ${discovered.size} / 17`;
+      const mobileMapToggle = document.getElementById('mobile-map-toggle');
+      if (mobileMapToggle) mobileMapToggle.textContent = `지도 · 발견 ${discovered.size} / 17 ${mapAside && mapAside.classList.contains('map-open') ? '−' : '＋'}`;
+      const pin = document.getElementById(`pin-${id}`);
+      if (pin) pin.setAttribute('fill', '#FFE600');
+    }
+  }
+
+  function openChairDetail(id) {
+    const d = CHAIRS[id];
+    if (!d) return;
+    activeChairId = id;
+    markDiscovered(id);
+
+    document.getElementById('dp-era').textContent = d.e;
+    document.getElementById('dp-uv-note').style.display = (beamIdx === 1) ? 'block' : 'none';
+    document.getElementById('dp-drag-sound').style.display = 'none';
+    document.getElementById('dp-badge').textContent = d.badge;
+    document.getElementById('dp-year').textContent = d.y;
+    document.getElementById('dp-name').textContent = d.n;
+    document.getElementById('dp-en').textContent = d.en;
+    document.getElementById('dp-lead').textContent = d.l;
+    document.getElementById('dp-body').textContent = d.b;
+    document.getElementById('dp-uv-text').textContent = d.uv;
+
+    document.getElementById('dp-parts').innerHTML = d.parts.map(p => `
+      <div class="p-2.5 rounded-xl bg-white/5 border border-white/10">
+        <div class="text-[11px] font-bold text-[#00E5FF]">${p.t}</div>
+        <div class="text-[11px] text-white/75 mt-1 leading-snug">${p.d}</div>
+      </div>
+    `).join('');
+
+    document.getElementById('dp-tags').innerHTML = d.m.map(t => `<span class="px-2 py-0.5 rounded bg-white/5">#${t}</span>`).join('');
+
+    const tuner = document.getElementById('dp-tuner');
+    if (d.customizable) tuner.classList.remove('hidden');
+    else tuner.classList.add('hidden');
+
+    detailPanel.classList.remove('translate-y-[120%]', 'opacity-0');
+  }
+
+  document.getElementById('dp-close').addEventListener('click', () => {
+    detailPanel.classList.add('translate-y-[120%]', 'opacity-0');
+  });
+
+  document.getElementById('dp-drag-sound').addEventListener('click', () => {
+    if (activeChairId === -1) return;
+    const grp = chairGroups[activeChairId];
+    playChairDragSound(CHAIRS[activeChairId].mat);
+    // 의자가 바닥에서 살짝 미끄러지는 물리 반응
+    const origX = grp.position.x;
+    grp.position.x += 0.22;
+    setTimeout(() => { grp.position.x = origX; }, 280);
+  });
+
+  document.getElementById('dp-next').addEventListener('click', () => {
+    const nextId = (activeChairId + 1) % CHAIRS.length;
+    teleportToChair(nextId);
+  });
+
+  // 17번 현대 의자 실시간 조율 슬라이더 연결
+  document.getElementById('slider-lift').addEventListener('input', e => {
+    const u = chairGroups[16].userData.customUpper;
+    if (u) u.position.y = parseFloat(e.target.value);
+  });
+  document.getElementById('slider-tilt').addEventListener('input', e => {
+    const b = chairGroups[16].userData.customBack;
+    if (b) b.rotation.x = -parseFloat(e.target.value);
+  });
+
+  function aimCameraAt(position, target) {
+    camera.position.copy(position);
+    const direction = target.clone().sub(position).normalize();
+    yaw = Math.atan2(-direction.x, -direction.z);
+    pitch = Math.asin(THREE.MathUtils.clamp(direction.y, -0.99, 0.99));
+  }
+
+  function cameraFocusPoint() {
+    if (activeChairId >= 0 && chairGroups[activeChairId]) {
+      const p = chairGroups[activeChairId].position;
+      return new THREE.Vector3(p.x, 0.92, p.z);
+    }
+    return new THREE.Vector3(0, 1.0, 0);
+  }
+
+  function setCameraPreset(mode) {
+    const focus = cameraFocusPoint();
+    const mobile = window.innerWidth < 760;
+    const distance = mobile ? 3.7 : 3.15;
+    const chairRotation = activeChairId >= 0 ? CHAIRS[activeChairId].rot : 0;
+    let position, target = focus.clone();
+    if (mode === 'overview') {
+      target.set(0, 1.0, 0);
+      // Keep the overview inside the gallery at human eye height, below the ceiling beams.
+      position = new THREE.Vector3(0, 2.05, 19.0);
+      target.set(0, 1.15, -2);
+    } else if (mode === 'front') {
+      const offset = new THREE.Vector3(0, 1.05, distance).applyAxisAngle(new THREE.Vector3(0, 1, 0), chairRotation);
+      position = focus.clone().add(offset);
+    } else if (mode === 'side') {
+      const offset = new THREE.Vector3(distance, 1.05, 0).applyAxisAngle(new THREE.Vector3(0, 1, 0), chairRotation);
+      position = focus.clone().add(offset);
+    } else if (mode === 'top') {
+      // Elevated inspection angle, but still below the ceiling structure (y = 6.7).
+      position = focus.clone().add(new THREE.Vector3(0, 4.45, 0.12));
+      target.y -= 0.2;
+    } else { // 초기 / 3-4 시점
+      const offset = new THREE.Vector3(2.5, 1.8, 3.6).applyAxisAngle(new THREE.Vector3(0, 1, 0), chairRotation);
+      position = focus.clone().add(offset);
+    }
+    aimCameraAt(position, target);
+    document.querySelectorAll('.view-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.view === mode));
+  }
+
+  function teleportToChair(id) {
+    const c = CHAIRS[id];
+    if (!c) return;
+    activeChairId = id;
+    openChairDetail(id);
+    const focus = new THREE.Vector3(c.pos[0], 0.92, c.pos[1]);
+    const distance = window.innerWidth < 760 ? 3.7 : 3.15;
+    const offset = new THREE.Vector3(0, 1.05, distance).applyAxisAngle(new THREE.Vector3(0, 1, 0), c.rot);
+    aimCameraAt(focus.clone().add(offset), focus);
+    document.querySelectorAll('.view-btn').forEach(btn => btn.classList.toggle('active', btn.dataset.view === 'reset'));
+  }
+
+  document.querySelectorAll('.view-btn').forEach(btn => {
+    btn.addEventListener('click', () => setCameraPreset(btn.dataset.view));
+  });
+
+  // Mobile panels stay closed until requested; desktop keeps the complete controls visible.
+  const actionPanel = document.getElementById('header-actions');
+  document.getElementById('mobile-controls-toggle').addEventListener('click', function () {
+    const open = actionPanel.classList.toggle('is-open');
+    document.body.classList.toggle('mobile-controls-open', open);
+    this.setAttribute('aria-expanded', String(open));
+    this.textContent = open ? '설정 닫기 −' : '조명 · 설정 ＋';
+  });
+  document.getElementById('mobile-map-toggle').addEventListener('click', function () {
+    const open = mapAside.classList.toggle('map-open');
+    this.setAttribute('aria-expanded', String(open));
+    this.textContent = `지도 · 발견 ${discovered.size} / 17 ${open ? '−' : '＋'}`;
+  });
+
+  document.querySelectorAll('.tp-btn').forEach(btn => {
+    btn.addEventListener('click', () => teleportToChair(Number(btn.dataset.teleport)));
+  });
+
+  /* --- 상단 조명/손전등/사운드 토글 --- */
+  const beamModes = [
+    {
+      label: '손전등 1/3 · CMY 프리즘', short: 'CMY',
+      description: '시안·마젠타·옐로 빛이 겹쳐지며 의자의 색, 표면, 재질을 입체적으로 보여줍니다.',
+      c: 0x00E5FF, m: 0xFF008C, y: 0xFFE600, int: 3.2, angle: Math.PI / 6.5, distance: 34
+    },
+    {
+      label: '손전등 2/3 · 바이올렛 UV 조사', short: 'UV',
+      description: '바이올렛 조사 모드입니다. 선택한 의자의 보존과학 메모와 숨겨진 흔적을 함께 확인하세요. (시각적 UV 연출)',
+      c: 0x8A2BE2, m: 0xFF008C, y: 0x00E5FF, int: 3.6, angle: Math.PI / 7.5, distance: 28
+    },
+    {
+      label: '손전등 3/3 · 순백 큐레이터 빔', short: 'WHITE',
+      description: '따뜻한 백색과 차가운 백색 조명으로 의자의 비례, 접합부, 전체 구조를 차분하게 관찰합니다.',
+      c: 0xFFFFFF, m: 0xFFF2D6, y: 0xE6F7FF, int: 3.0, angle: Math.PI / 5.8, distance: 38
+    }
+  ];
+  function applyBeamMode() {
+    const bm = beamModes[beamIdx];
+    const beamButton = document.getElementById('btn-beam');
+    beamButton.textContent = bm.label;
+    document.getElementById('beam-description').textContent = bm.description;
+    [spotCyan, spotMagenta, spotYellow].forEach(spot => {
+      spot.angle = bm.angle;
+      spot.distance = bm.distance;
+      spot.intensity = bm.int;
+    });
+    spotCyan.color.setHex(bm.c);
+    spotMagenta.color.setHex(bm.m);
+    spotYellow.color.setHex(bm.y);
+    const uvNote = document.getElementById('dp-uv-note');
+    if (activeChairId >= 0) uvNote.style.display = beamIdx === 1 ? 'block' : 'none';
+    document.body.dataset.beamMode = bm.short.toLowerCase();
+  }
+  document.getElementById('btn-beam').addEventListener('click', function () {
+    beamIdx = (beamIdx + 1) % beamModes.length;
+    applyBeamMode();
+  });
+  applyBeamMode();
+
+  let brightVault = false;
+  document.getElementById('btn-roomlight').addEventListener('click', function () {
+    brightVault = !brightVault;
+    this.textContent = brightVault ? '수장고 조명: 전체 점검등' : '수장고 조명: 야간 갤러리등';
+    hemiLight.intensity = brightVault ? 1.85 : 0.95;
+    dirLight.intensity = brightVault ? 1.35 : 0.65;
+    scene.fog.density = brightVault ? 0.008 : 0.017;
+    document.getElementById('flashlight-overlay').style.opacity = brightVault ? '0.25' : '1';
+  });
+
+  document.getElementById('btn-sound').addEventListener('click', function () {
+    soundEnabled = !soundEnabled;
+    this.textContent = soundEnabled ? '효과음: 켜짐' : '효과음: 꺼짐';
+  });
+
+  function resizeVaultRenderer() {
+    const w = Math.max(1, window.innerWidth), h = Math.max(1, window.innerHeight);
+    const baseFov = w < 760 ? 64 : 56;
+    camera.aspect = w / h;
+    camera.fov = baseFov;
+    camera.updateProjectionMatrix();
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, w < 760 ? 1.5 : 2));
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener('resize', resizeVaultRenderer);
+  resizeVaultRenderer();
+
+  /* 확대 → 쇠라식 점묘: 휠로 확대하면 손전등 둘레부터 색점으로 바뀜 */
+  const sc=document.getElementById('seurat'),sx=sc.getContext('2d'),sm=document.createElement('canvas'),smx=sm.getContext('2d',{willReadFrequently:true});
+  let zoomT=0,zoomC=0,mxp=innerWidth/2,myp=innerHeight/2,fr=0,dirty=false;
+  window.addEventListener('pointermove',e=>{mxp=e.clientX;myp=e.clientY});
+  container.addEventListener('wheel',e=>{e.preventDefault();zoomT=Math.max(0,Math.min(1,zoomT-e.deltaY*.0012))},{passive:false});
+  ;(function(){const hdr=document.querySelector('header'),mm=document.querySelector('aside');
+    const place=()=>{if(!hdr||!mm)return;const t=hdr.getBoundingClientRect().bottom+10;mm.style.top=t+'px';mm.style.maxHeight='calc(100vh - '+(t+16)+'px)';mm.style.overflowY='auto'};
+    place();addEventListener('resize',place);setTimeout(place,300);setTimeout(place,1500);if(window.ResizeObserver)new ResizeObserver(place).observe(hdr)})();
+  function prism(){const t=performance.now()/2200,fr=260+zoomC*160;document.documentElement.style.setProperty('--fr',fr+'px');
+    [0,1,2].forEach(k=>{const e=document.getElementById('fl'+k),a=t+k*2.094;e.style.setProperty('--cx',(mxp+Math.cos(a)*fr*.11)+'px');e.style.setProperty('--cy',(myp+Math.sin(a)*fr*.11)+'px')})}
+  function updateFov(){prism();zoomC+=(zoomT-zoomC)*.12;const baseFov=window.innerWidth<760?64:56;const f=baseFov-zoomC*40;if(Math.abs(camera.fov-f)>.01){camera.fov=f;camera.updateProjectionMatrix()}}
+  document.getElementById('zin').onclick=()=>{zoomT=Math.min(1,zoomT+.2)};document.getElementById('zout').onclick=()=>{zoomT=Math.max(0,zoomT-.2)};
+  const ptrs=new Map();let pd=0;
+  container.addEventListener('pointerdown',e=>{ptrs.set(e.pointerId,[e.clientX,e.clientY]);if(ptrs.size>1)isDraggingLook=false});
+  window.addEventListener('pointermove',e=>{if(!ptrs.has(e.pointerId))return;ptrs.set(e.pointerId,[e.clientX,e.clientY]);if(ptrs.size===2){const [a,b]=[...ptrs.values()],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(pd)zoomT=Math.max(0,Math.min(1,zoomT+(d-pd)*.004));pd=d}});
+  const pe=e=>{ptrs.delete(e.pointerId);pd=0;if(ptrs.size===0)isDraggingLook=false};window.addEventListener('pointerup',pe);window.addEventListener('pointercancel',pe);
+  const hash=(a,b)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s)};
+  const PRIM=[[224,32,28],[245,208,0],[31,79,224]];
+  function seurat(){
+    const W=innerWidth,H=innerHeight;
+    if(sc.width!==W||sc.height!==H){sc.width=W;sc.height=H}
+    if(zoomC<.05){if(dirty){sx.clearRect(0,0,W,H);dirty=false}return}
+    if((fr++)%2)return;
+    dirty=true;
+    const cell=Math.round(13-zoomC*4),cw=Math.ceil(W/cell),ch=Math.ceil(H/cell);
+    sm.width=cw;sm.height=ch;smx.drawImage(renderer.domElement,0,0,cw,ch);
+    const d=smx.getImageData(0,0,cw,ch).data,R=Math.min(Math.hypot(W,H),230+zoomC*zoomC*1100),k=Math.min(1,(zoomC-.05)/.2);
+    sx.clearRect(0,0,W,H);
+    const gr=sx.createRadialGradient(mxp,myp,R*.55,mxp,myp,R);gr.addColorStop(0,'rgba(10,10,16,'+k+')');gr.addColorStop(1,'rgba(10,10,16,0)');sx.fillStyle=gr;sx.fillRect(0,0,W,H);
+    const dots=cw*ch<9000?2:1;
+    for(let j=0;j<ch;j++)for(let i=0;i<cw;i++){
+      const px=(i+.5)*cell,py=(j+.5)*cell,dist=Math.hypot(px-mxp,py-myp);if(dist>R)continue;
+      const al=(k*Math.min(1,(R-dist)/(R*.45))).toFixed(2),o=(j*cw+i)*4;
+      let r=d[o],g=d[o+1],b=d[o+2];const mx=Math.max(r,g,b,1),bo=Math.min(2.4,170/mx);r=Math.min(255,r*bo);g=Math.min(255,g*bo);b=Math.min(255,b*bo);const FQ=dist/(260+zoomC*160),f=.14+.86*(FQ<.28?1:Math.max(0,1-(FQ-.28)/.72));r*=f;g*=f;b*=f;
+      for(let n=0;n<dots;n++){
+        const h1=hash(i+n*7.3,j),h2=hash(j,i+n*3.1),h3=hash(i*1.7,j*2.3+n);
+        let cr=r,cg=g,cb=b;
+        if(h3<.33){const p=PRIM[Math.floor(h1*3)%3];cr=cr*.6+p[0]*.4;cg=cg*.6+p[1]*.4;cb=cb*.6+p[2]*.4}
+        sx.fillStyle='rgba('+(cr|0)+','+(cg|0)+','+(cb|0)+','+al+')';
+        sx.beginPath();sx.arc(px+(h1-.5)*cell*.7,py+(h2-.5)*cell*.7,cell*(.28+h3*.2),0,6.283);sx.fill();
+      }
+    }
+  }
+
+  /* --- 3.6 메인 애니메이션 루프 --- */
+  const playerMarker = document.getElementById('player-marker');
+  const clock = new THREE.Clock();
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.05, clock.getDelta());
+    const elapsed = clock.getElapsedTime();
+
+    // 카메라 방향 및 이동 처리
+    const euler = new THREE.Euler(pitch, yaw, 0, 'YXZ');
+    camera.quaternion.setFromEuler(euler);
+
+    const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    forward.y = 0; forward.normalize();
+    const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
+    right.y = 0; right.normalize();
+
+    const speed = 6.2 * dt;
+    if (keys['KeyW'] || keys['ArrowUp']) camera.position.addScaledVector(forward, speed);
+    if (keys['KeyS'] || keys['ArrowDown']) camera.position.addScaledVector(forward, -speed);
+    if (keys['KeyA'] || keys['ArrowLeft']) camera.position.addScaledVector(right, -speed);
+    if (keys['KeyD'] || keys['ArrowRight']) camera.position.addScaledVector(right, speed);
+
+    camera.position.x = Math.max(-19.5, Math.min(19.5, camera.position.x));
+    camera.position.z = Math.max(-19.5, Math.min(19.5, camera.position.z));
+
+    // CMY 프리즘 3원색 손전등 위치 및 미세 색수차 오프셋 추종
+    const handPos = camera.position.clone().add(new THREE.Vector3(0.28, -0.25, 0).applyQuaternion(camera.quaternion));
+    spotCyan.position.copy(handPos).add(new THREE.Vector3(-0.08, 0.04, 0));
+    spotMagenta.position.copy(handPos).add(new THREE.Vector3(0.08, 0.04, 0));
+    spotYellow.position.copy(handPos).add(new THREE.Vector3(0, -0.05, 0));
+
+    spotCyan.target.position.copy(beamTargetPoint).add(new THREE.Vector3(-0.5, 0, 0.22));
+    spotMagenta.target.position.copy(beamTargetPoint).add(new THREE.Vector3(0.5, 0, -0.22));
+    spotYellow.target.position.copy(beamTargetPoint);
+
+    // 손전등 불빛에 비춰진 의자 미세 부양 및 하이라이트 호흡
+    chairGroups.forEach(g => {
+      const id = g.userData.chairData.id;
+      const isLit = (id === hoveredChairId || id === activeChairId);
+      const targetScale = isLit ? 1.04 : 1.0;
+      g.scale.lerp(new THREE.Vector3(targetScale, targetScale, targetScale), 0.12);
+    });
+
+    // 중앙 항온항습 유리 코어 회전
+    coreRingTop.rotation.z = elapsed * 0.4;
+    coreRingBot.rotation.z = -elapsed * 0.3;
+
+    // 미니맵 플레이어 마커 동기화
+    const deg = (-yaw * 180) / Math.PI;
+    playerMarker.setAttribute('transform', `translate(${camera.position.x.toFixed(2)}, ${camera.position.z.toFixed(2)}) rotate(${deg.toFixed(1)})`);
+
+    updateFov();updateCloths(dt);
+    renderer.render(scene, camera);
+    seurat();
+  }
+
+  // Initial entry: start inside the gallery at human eye height, facing the chair displays.
+  aimCameraAt(new THREE.Vector3(0, 1.68, 18.0), new THREE.Vector3(0, 1.15, -2));
+  beamTargetPoint.set(-11, 0.65, -11);
+  animate();
+}
+
+if (document.readyState === 'loading') {
+  window.addEventListener('DOMContentLoaded', initVaultApp);
+} else {
+  initVaultApp();
+}
+</script>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)},W=innerWidth,H=innerHeight,U=Math.min(W,H),dpr=Math.min(window.devicePixelRatio||1,2),
+      x=W/2,y=H/2,tx=x,ty=y,r=Math.max(120,Math.min(260,U*.28)),fl=1,on=0,ac=null,opened=0,doorT=0,phase=0,hz=H*.58,hum=null,humG=null;
+  var COL=[[224,32,28],[245,208,0],[31,79,224]],HEX=['#e0201c','#f5d000','#1f4fe0'],NAME=['빨강','노랑','파랑'],msg=$('msg');
+  function rnd(a,b){return a+Math.random()*(b-a)}
+  function say(t,s){msg.style.opacity=0;setTimeout(function(){msg.innerHTML=t+(s?'<small>'+s+'</small>':'');msg.style.opacity=1},300)}
+  function vib(p){try{if(navigator.vibrate)navigator.vibrate(p)}catch(e){}}
+  function A(){try{if(!ac)ac=new (window.AudioContext||window.webkitAudioContext)();if(ac.state==='suspended')ac.resume()}catch(e){ac=null}}
+  function tone(f,t,d,g,ty){if(!ac)return;var o=ac.createOscillator(),n=ac.createGain(),s=ac.currentTime+t;o.type=ty||'sine';o.frequency.setValueAtTime(f,s);n.gain.setValueAtTime(0,s);n.gain.linearRampToValueAtTime(g,s+.02);n.gain.exponentialRampToValueAtTime(.0001,s+d);o.connect(n);n.connect(ac.destination);o.start(s);o.stop(s+d+.05)}
+  function noise(t,d,fc,g){if(!ac)return;var len=Math.floor(ac.sampleRate*d),b=ac.createBuffer(1,len,ac.sampleRate),a=b.getChannelData(0),i,s=ac.createBufferSource(),f=ac.createBiquadFilter(),n=ac.createGain(),st=ac.currentTime+t;for(i=0;i<len;i++)a[i]=Math.random()*2-1;s.buffer=b;f.type='lowpass';f.frequency.value=fc;n.gain.setValueAtTime(g,st);n.gain.exponentialRampToValueAtTime(.0001,st+d);s.connect(f);f.connect(n);n.connect(ac.destination);s.start(st)}
+  function shade(h,f){var n=parseInt(h.slice(1),16),a=[n>>16,(n>>8)&255,n&255].map(function(v){return Math.max(0,Math.min(255,v*f))|0});return 'rgb('+a.join(',')+')'}
+
+  /* 화면 비율에 따라 다시 계산되는 레이아웃 */
+  var dw=Math.min(W*.3,H*.17),dh=H*.34,dx=W/2-dw/2,dy=hz+H*.03-dh,lr=Math.max(7,U*.02),LX=[W/2-dw*.36,W/2,W/2+dw*.36],LY=dy-H*.05,VR=Math.max(26,Math.min(68,U*.07));
+  var V=[{c:0,x:W*.5,y:H*.84},{c:1,x:W*.2,y:H*.47},{c:2,x:W*.8,y:H*.47}].map(function(v,i){v.i=i;v.hold=0;v.ang=0;v.open=0;v.holding=0;v.lv=0;return v});
+  var valveEls=[],doorHitEl=null;
+
+  /* 정적 배경: 퐁피두식 노출 배관 로비 */
+  function pipeH(g,y0,th,hex,x0,x1){var q=g.createLinearGradient(0,y0,0,y0+th);q.addColorStop(0,shade(hex,.4));q.addColorStop(.3,shade(hex,1.3));q.addColorStop(.6,shade(hex,.9));q.addColorStop(1,shade(hex,.35));g.fillStyle=q;g.fillRect(x0,y0,x1-x0,th);g.fillStyle='#cfd3d8';for(var xx=x0+90;xx<x1;xx+=170)g.fillRect(xx,y0-th*.12,th*.26,th*1.24)}
+  function pipeV(g,x0,th,hex,y0,y1){var q=g.createLinearGradient(x0,0,x0+th,0);q.addColorStop(0,shade(hex,.4));q.addColorStop(.3,shade(hex,1.3));q.addColorStop(.6,shade(hex,.9));q.addColorStop(1,shade(hex,.35));g.fillStyle=q;g.fillRect(x0,y0,th,y1-y0);g.fillStyle='#cfd3d8';for(var yy=y0+60;yy<y1;yy+=140)g.fillRect(x0-th*.12,yy,th*1.24,th*.26)}
+  /* 정적 배경: 퐁피두식 노출 배관 로비 · 리사이즈 시 재생성 */
+  function drawBase(){
+    var c=$('base');c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.width=W+'px';c.style.height=H+'px';
+    var g=c.getContext('2d'),q,i;g.setTransform(dpr,0,0,dpr,0,0);
+    q=g.createLinearGradient(0,0,0,hz+H*.03);q.addColorStop(0,'#1d2029');q.addColorStop(1,'#464b57');g.fillStyle=q;g.fillRect(0,0,W,hz+H*.03);
+    for(i=0;i<60;i++){g.fillStyle='rgba('+(Math.random()<.5?'0,0,0':'220,230,255')+','+rnd(.02,.06)+')';g.beginPath();g.ellipse(rnd(0,W),rnd(0,hz),rnd(30,160),rnd(20,100),0,0,6.283);g.fill()}
+    g.strokeStyle='rgba(220,230,255,.07)';g.lineWidth=1;for(i=0;i<W;i+=U*.2){g.beginPath();g.moveTo(i,0);g.lineTo(i,hz+H*.03);g.stroke()}for(i=0;i<hz;i+=U*.2){g.beginPath();g.moveTo(0,i);g.lineTo(W,i);g.stroke()}
+    q=g.createLinearGradient(0,hz+H*.03,0,H);q.addColorStop(0,'#2a2c33');q.addColorStop(1,'#0f1013');g.fillStyle=q;g.fillRect(0,hz+H*.03,W,H);
+    g.strokeStyle='rgba(255,255,255,.05)';for(i=-16;i<=16;i++){g.beginPath();g.moveTo(W/2+i*10,hz+H*.03);g.lineTo(W/2+i*W*.09,H);g.stroke()}
+    pipeH(g,H*.012,U*.08,'#1f4fe0',0,W);pipeH(g,H*.012+U*.09,U*.05,'#14a84a',0,W);pipeH(g,H*.012+U*.15,U*.035,'#f5d000',0,W);pipeH(g,H*.012+U*.2,U*.03,'#e0201c',0,W);
+    pipeV(g,W*.2-U*.025,U*.05,'#f5d000',H*.13,hz+H*.03);pipeV(g,W*.8-U*.025,U*.05,'#1f4fe0',H*.13,hz+H*.03);
+    pipeV(g,W*.04,U*.06,'#14a84a',H*.13,hz+H*.03);pipeV(g,W*.95,U*.06,'#e0201c',H*.13,hz+H*.03);
+    pipeH(g,H*.84-U*.03,U*.06,'#e0201c',0,W);
+    q=g.createRadialGradient(W/2,H/2,U*.3,W/2,H/2,Math.max(W,H)*.75);q.addColorStop(0,'rgba(0,0,0,0)');q.addColorStop(1,'rgba(0,0,0,.6)');g.fillStyle=q;g.fillRect(0,0,W,H);
+    var n=document.createElement('canvas');n.width=n.height=160;var ng=n.getContext('2d'),im=ng.createImageData(160,160),d=im.data;
+    for(i=0;i<d.length;i+=4){var v=Math.random()*255;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}
+    ng.putImageData(im,0,0);$('grain').style.backgroundImage='url('+n.toDataURL()+')';
+  }
+  drawBase();
+  var vc=$('vc'),gl=$('gl'),fx=$('fx');
+  function sizeGateCanvases(){
+    [vc,gl,fx].forEach(function(c){c.width=Math.round(W*dpr);c.height=Math.round(H*dpr);c.style.width=W+'px';c.style.height=H+'px'});
+    [vc,gl,fx].forEach(function(c){c.getContext('2d').setTransform(dpr,0,0,dpr,0,0)});
+  }
+  sizeGateCanvases();
+  var vg=vc.getContext('2d'),gg=gl.getContext('2d'),fg=fx.getContext('2d'),dust=[],i0;
+  for(i0=0;i0<60;i0++)dust.push({x:rnd(0,W),y:rnd(0,H),vx:rnd(-.15,.15),vy:rnd(-.2,.05),s:rnd(.6,1.8)});
+
+  /* 동적 요소: 문, 밸브 */
+  function drawV(){
+    vg.clearRect(0,0,W,H);
+    vg.fillStyle='#0d0f12';vg.fillRect(dx-7,dy-7,dw+14,dh+7);
+    if(doorT>0){var q=vg.createLinearGradient(0,dy,0,dy+dh);q.addColorStop(0,'#fff');q.addColorStop(1,'#ffe9c0');vg.fillStyle=q;vg.fillRect(dx,dy,dw,dh)}
+    vg.save();vg.beginPath();vg.rect(dx,dy,dw,dh);vg.clip();
+    var o=doorT*dw*.5,q2=vg.createLinearGradient(dx,0,dx+dw,0);q2.addColorStop(0,'#2a2f34');q2.addColorStop(.5,'#4a5157');q2.addColorStop(1,'#25292d');vg.fillStyle=q2;
+    vg.fillRect(dx-o,dy,dw/2,dh);vg.fillRect(dx+dw/2+o,dy,dw/2,dh);
+    vg.fillStyle='rgba(0,0,0,.5)';vg.fillRect(W/2-1.5-o,dy,3,dh);
+    vg.restore();
+    for(var k=0;k<3;k++){vg.fillStyle='#101214';vg.beginPath();vg.arc(LX[k],LY,lr*1.4,0,6.283);vg.fill();vg.strokeStyle='#8a9096';vg.lineWidth=2;vg.stroke()}
+    V.forEach(function(v){
+      vg.save();vg.translate(v.x,v.y);
+      vg.fillStyle='#101216';vg.beginPath();vg.arc(0,0,VR*1.28,0,6.283);vg.fill();
+      vg.strokeStyle=shade(HEX[v.c],v.open?1.45:.85);vg.lineWidth=VR*.16;vg.beginPath();vg.arc(0,0,VR,0,6.283);vg.stroke();
+      vg.rotate(v.ang);vg.strokeStyle='#aeb4bb';vg.lineWidth=VR*.1;
+      for(var i=0;i<4;i++){vg.beginPath();vg.moveTo(-VR,0);vg.lineTo(VR,0);vg.stroke();vg.rotate(Math.PI/4)}
+      vg.fillStyle=shade(HEX[v.c],v.open?1.5:1);vg.beginPath();vg.arc(0,0,VR*.26,0,6.283);vg.fill();
+      vg.restore();
+    });
+  }
+  function drawG(now){
+    gg.clearRect(0,0,W,H);
+    V.forEach(function(v){
+      var c=COL[v.c].join(',');
+      if(!v.open){
+        var a=.35+.65*Math.abs(Math.sin(now/520+v.c*1.7)),q=gg.createRadialGradient(v.x,v.y,0,v.x,v.y,VR*.9);
+        q.addColorStop(0,'rgba('+c+','+a*.7+')');q.addColorStop(1,'rgba('+c+',0)');gg.fillStyle=q;gg.beginPath();gg.arc(v.x,v.y,VR*.9,0,6.283);gg.fill();
+        gg.fillStyle='rgba('+c+','+a+')';gg.beginPath();gg.arc(v.x,v.y,4,0,6.283);gg.fill();
+      }
+      if(v.holding&&!v.open){gg.strokeStyle='rgba('+c+',.9)';gg.lineWidth=3;gg.beginPath();gg.arc(v.x,v.y,VR*1.5,-1.5708,-1.5708+6.283*v.hold/1400);gg.stroke()}
+      if(v.open){
+        v.lv=Math.min(1,v.lv+.03);var R2=U*.4*v.lv,q2=gg.createRadialGradient(LX[v.c],LY,0,LX[v.c],LY,R2);
+        q2.addColorStop(0,'rgba('+c+',.7)');q2.addColorStop(1,'rgba('+c+',0)');gg.fillStyle=q2;gg.beginPath();gg.arc(LX[v.c],LY,R2,0,6.283);gg.fill();
+        gg.fillStyle='rgba('+c+',1)';gg.beginPath();gg.arc(LX[v.c],LY,lr,0,6.283);gg.fill();
+      }
+    });
+  }
+
+  /* 밸브 상호작용: 꾹 눌러 돌리기 */
+  V.forEach(function(v){
+    var e=document.createElement('div');e.className='hv';e.style.left=v.x+'px';e.style.top=v.y+'px';e.style.width=e.style.height=(VR*2.6)+'px';
+    $('gate').appendChild(e);valveEls.push(e);
+    e.onpointerdown=function(ev){ev.preventDefault();if(!on||v.open||phase)return;A();v.holding=1;v.lastVib=0;say(NAME[v.c]+' 밸브가 뻑뻑합니다.','계속 누르고 돌리세요')};
+    e.onpointerup=e.onpointerleave=e.onpointercancel=function(){v.holding=0};
+  });
+  var dEl=document.createElement('div');dEl.className='hv';dEl.style.left=W/2+'px';dEl.style.top=(dy+dh/2)+'px';dEl.style.width=dw+'px';dEl.style.height=dh+'px';dEl.style.borderRadius='8px';$('gate').appendChild(dEl);doorHitEl=dEl;
+  dEl.onclick=function(){if(on&&!phase){A();say('강철 문. 세 개의 램프가 꺼져 있습니다.','밸브를 모두 열어 불을 켜세요 · '+opened+'/3');tone(180,0,.3,.05,'square')}};
+
+  function resizeGate(){
+    W=window.innerWidth;H=window.innerHeight;U=Math.min(W,H);dpr=Math.min(window.devicePixelRatio||1,2);
+    x=W/2;y=H/2;tx=Math.max(0,Math.min(W,tx));ty=Math.max(0,Math.min(H,ty));
+    r=Math.max(120,Math.min(260,U*.28));hz=H*.58;
+    dw=Math.min(W*.3,H*.17);dh=H*.34;dx=W/2-dw/2;dy=hz+H*.03-dh;
+    lr=Math.max(7,U*.02);LX=[W/2-dw*.36,W/2,W/2+dw*.36];LY=dy-H*.05;VR=Math.max(26,Math.min(68,U*.07));
+    V.forEach(function(v){
+      if(v.c===0){v.x=W*.5;v.y=H*.84}
+      else if(v.c===1){v.x=W*.2;v.y=H*.47}
+      else {v.x=W*.8;v.y=H*.47}
+    });
+    sizeGateCanvases();drawBase();
+    valveEls.forEach(function(e,i){e.style.left=V[i].x+'px';e.style.top=V[i].y+'px';e.style.width=e.style.height=(VR*2.6)+'px'});
+    if(doorHitEl){doorHitEl.style.left=W/2+'px';doorHitEl.style.top=(dy+dh/2)+'px';doorHitEl.style.width=dw+'px';doorHitEl.style.height=dh+'px'}
+    dust.forEach(function(p){p.x=Math.min(W,Math.max(0,p.x));p.y=Math.min(H,Math.max(0,p.y))});
+    drawV();drawG(performance.now());
+  }
+  window.addEventListener('resize',resizeGate);
+
+  function openValve(v){
+    v.open=1;v.holding=0;opened++;
+    var n=$('n'+v.c);n.textContent='●';n.style.textShadow='0 0 12px '+HEX[v.c];
+    noise(0,.5,500,.2);tone(110,0,.6,.15,'triangle');tone([261,330,392][opened-1],.1,1.2,.1);vib([50,40,120]);
+    say(NAME[v.c]+' 밸브가 열렸습니다.',opened<3?'램프에 불이 들어옵니다 · '+opened+'/3':'');
+    if(opened===3)finish();
+  }
+  function finish(){
+    phase=1;
+    setTimeout(function(){say('세 가지 빛이 하나로 합쳐집니다.','수장고 문이 열립니다');noise(0,1.4,500,.3);tone(70,0,1.6,.15,'sawtooth');vib([80,60,200]);phase=2},1200);
+    setTimeout(function(){$('wo').style.opacity=1},3600);
+    setTimeout(function(){
+      var gt=$('gate');gt.style.opacity=0;try{humG.gain.setTargetAtTime(0,ac.currentTime,.6);setTimeout(function(){hum.stop()},2500)}catch(e){}setTimeout(function(){gt.style.display='none'},1300);
+      var t=document.createElement('div');t.style.cssText='position:fixed;left:50%;bottom:12%;transform:translateX(-50%);z-index:30;color:#f4f1ea;font-family:"Noto Serif KR",serif;text-align:center;line-height:1.8;letter-spacing:.06em;transition:opacity 1.5s;pointer-events:none;text-shadow:0 1px 8px #000';
+      t.innerHTML='수장고 안으로 들어왔습니다.<br><small style="opacity:.6">손전등으로 의자를 찾고, 휠로 확대해 보세요</small>';
+      document.body.appendChild(t);setTimeout(function(){t.style.opacity=0},5000);setTimeout(function(){t.remove()},6800);
+    },4800);
+  }
+
+  function amb(){
+    if(!on||phase>1)return;
+    if(Math.random()<.5){tone(160,0,.5,.05,'triangle');noise(.05,.3,600,.08)}else{[0,.55,1.1].forEach(function(q){noise(q,.14,400,.12)})}
+    fl=.45;setTimeout(function(){fl=1},200);
+    setTimeout(amb,6000+Math.random()*7000);
+  }
+  $('enter').onclick=function(){
+    A();noise(0,1.1,220,.6);tone(55,0,1.5,.2);vib(120);
+    $('intro').style.opacity=0;setTimeout(function(){$('intro').style.display='none'},1200);
+    setTimeout(function(){
+      on=1;$('nb').style.opacity=1;
+      say('문이 잠겼습니다.','어둠 속에서 깜빡이는 세 개의 불빛을 따라가 보세요');
+      setTimeout(amb,4500);
+      setTimeout(function(){if(!opened&&!phase)say('손전등을 움직여 보세요.','깜빡이는 빨강·노랑·파랑 불빛이 밸브입니다 — 꾹 눌러 돌리세요')},22000);
+      try{if(ac){var o=ac.createOscillator(),g=ac.createGain();hum=o;humG=g;o.frequency.value=48;g.gain.value=.03;o.connect(g);g.connect(ac.destination);o.start()}}catch(e){}
+    },1500);
+  };
+  addEventListener('pointermove',function(e){tx=e.clientX;ty=e.clientY});
+  addEventListener('pointerdown',function(e){tx=e.clientX;ty=e.clientY});
+
+  var last=performance.now(),gi=0;
+  function tick(now){
+    var dt=Math.min(now-last,60);last=now;
+    x+=(tx-x)*.14;y+=(ty-y)*.14;
+    var rr=r*fl*(1+Math.sin(now/130)*.015),px=x+Math.sin(now/700)*3,py=y+Math.cos(now/900)*3,th=now/2200,o=rr*.11,k;
+    $('dark').style.background='radial-gradient(circle at '+px+'px '+py+'px,transparent 0,transparent '+rr*.3+'px,rgba(3,2,2,.9) '+rr+'px)';
+    for(k=0;k<3;k++){var a=th+k*2.094,c=COL[k];$('L'+k).style.background='radial-gradient(circle at '+(px+Math.cos(a)*o)+'px '+(py+Math.sin(a)*o)+'px,rgba('+c[0]+','+c[1]+','+c[2]+','+(on?.5:0)+'),transparent '+rr*.95+'px)'}
+    V.forEach(function(v){
+      if(v.open){v.ang+=dt*.0009;return}
+      v.hold=v.holding?Math.min(1400,v.hold+dt):Math.max(0,v.hold-dt*1.5);v.ang=v.hold/1400*Math.PI*3;
+      if(v.holding&&now-v.lastVib>240){vib(25);v.lastVib=now;noise(0,.12,500,.06)}
+      if(v.hold>=1400)openValve(v);
+    });
+    if(phase===2)doorT=Math.min(1,doorT+dt/1800);
+    drawV();drawG(now);
+    fg.clearRect(0,0,W,H);
+    dust.forEach(function(p){p.x+=p.vx+Math.sin(now/1500+p.s)*.1;p.y+=p.vy;if(p.y<0)p.y=H;if(p.x<0)p.x=W;if(p.x>W)p.x=0;var al=Math.max(0,1-Math.hypot(p.x-px,p.y-py)/rr)*.8;if(al>.03){fg.fillStyle='rgba(255,240,210,'+al+')';fg.beginPath();fg.arc(p.x,p.y,p.s,0,6.283);fg.fill()}});
+    if(++gi%3===0)$('grain').style.backgroundPosition=Math.floor(rnd(0,160))+'px '+Math.floor(rnd(0,160))+'px';
+    requestAnimationFrame(tick);
+  }
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
